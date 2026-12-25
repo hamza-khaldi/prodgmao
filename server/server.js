@@ -87,10 +87,40 @@ async function handleSync(req, res) {
   const events = state.events.filter(event => event.seq > cursor);
   return send(res, 200, { ok: true, acknowledged, events, cursor: state.seq, serverTime: new Date().toISOString() });
 }
+async function handleAssistant(req, res) {
+  if (!authorised(req)) return send(res, 401, { error: "Authentification refusée" });
+  if (!process.env.OPENAI_API_KEY) return send(res, 503, { error: "Assistant IA non configuré sur le serveur (OPENAI_API_KEY manquante)." });
+  let body;
+  try { body = await readBody(req); } catch (e) { return send(res, 400, { error: e.message }); }
+  const messages = Array.isArray(body.messages) ? body.messages.slice(-12) : [];
+  const input = messages.filter(m => ["user", "assistant"].includes(m.role) && typeof m.content === "string" && m.content.trim()).map(m => ({ role: m.role, content: m.content.slice(0, 4000) }));
+  if (!input.length || input[input.length - 1].role !== "user") return send(res, 400, { error: "Un message utilisateur est requis." });
+  try {
+    const upstream = await fetch("https://api.openai.com/v1/responses", {
+      method: "POST",
+      headers: { "Content-Type": "application/json", "Authorization": "Bearer " + process.env.OPENAI_API_KEY },
+      body: JSON.stringify({
+        model: process.env.OPENAI_MODEL || "gpt-6-luna",
+        instructions: "Tu es l'assistant technique de prodgmao, une GMAO industrielle en usine de phosphate. Réponds en français, de façon structurée et prudente. Pour les travaux mécaniques, électriques et de procédé, demande les données manquantes, signale les risques HSE et ne remplace jamais les procédures de consignation ni les validations d'un responsable compétent. N'invente pas de mesures ou de consignes propres à l'installation.",
+        input,
+        max_output_tokens: 1200
+      })
+    });
+    const result = await upstream.json();
+    if (!upstream.ok) return send(res, 502, { error: result.error?.message || "Erreur du service IA." });
+    const answer = (result.output || []).filter(item => item.type === "message").flatMap(item => item.content || []).filter(item => item.type === "output_text").map(item => item.text).join("\n").trim();
+    if (!answer) return send(res, 502, { error: "Réponse IA vide." });
+    return send(res, 200, { answer, model: process.env.OPENAI_MODEL || "gpt-6-luna" });
+  } catch (e) {
+    return send(res, 502, { error: "Connexion au service IA impossible : " + e.message });
+  }
+}
+
 const server = http.createServer(async (req, res) => {
   const url = new URL(req.url, "http://127.0.0.1");
   if (req.method === "GET" && url.pathname === "/health") return send(res, 200, { ok: true, service: "prodgmao-central", version: 1, time: new Date().toISOString() });
   if (req.method === "POST" && url.pathname === "/api/sync") return handleSync(req, res);
+  if (req.method === "POST" && url.pathname === "/api/assistant") return handleAssistant(req, res);
   return send(res, 404, { error: "Route introuvable" });
 });
 load().then(() => {
