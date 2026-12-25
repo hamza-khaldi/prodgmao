@@ -1,31 +1,44 @@
 # prodgmao
 
-Application Android de gestion de maintenance industrielle (GMAO), développée avec React Native et Expo.
+Application Android de gestion de maintenance industrielle développée avec React Native et Expo SDK 58.
 
 ## Identité
-- Nom affiché : `prodgmao`
-- Slug Expo : `prodgmao`
-- Identifiant Android : `com.hamzakhaldi.prodgmao`
+- Nom affiché : prodgmao
+- Slug Expo : prodgmao
+- Identifiant Android : com.hamzakhaldi.prodgmao
+- Compte Expo configuré : hamza.kh
 - Langue : français
-- Compte Expo : `hamza.kh`
 
-## Architecture cible
-- Application mobile hors connexion avec base locale SQLite.
-- OPPO A12 (Android 9) comme serveur Wi-Fi central pour le pilote.
-- 3 à 8 téléphones clients au démarrage.
-- Modules : équipements, interventions, utilisateurs et tableau de bord.
-- Rôles : Administrateur, Responsable, Technicien et Opérateur.
+## Modules actuellement codés
+- Tableau de bord avec indicateurs.
+- Parc équipements : création, consultation, modification et suppression.
+- Ordres de travail : demandes, priorité, type, statut et affectation.
+- Maintenance préventive : périodicité et prochaine échéance.
+- Magasin : pièces, quantités et seuil minimum.
+- Utilisateurs : rôles Administrateur, Responsable, Technicien et Opérateur.
+- Base SQLite locale persistante et fonctionnement hors connexion.
+- Journal d'audit local.
+- Configuration d'une adresse de serveur central et test de disponibilité.
 
-## Démarrage
+## Premier accès
+- Identifiant : admin
+- PIN initial : 1234
+- À changer immédiatement après le premier accès.
+
+## Compatibilité
+Expo SDK 58 / React Native 0.88 / React 19.3. SDK 58 prend en charge Android 7 et versions ultérieures, donc Android 9 est dans la plage de compatibilité. La compatibilité doit néanmoins être vérifiée sur le téléphone cible.
+
+## Installation des dépendances
 ```bash
 npm install
-npx expo start
+npx expo-doctor
 ```
 
-## Générer un APK Android
-Le profil `preview` est configuré pour produire un APK installable :
+## Compilation APK
+Le profil EAS `preview` est configuré pour générer un APK installable :
 ```bash
 npx eas-cli@latest build --platform android --profile preview
 ```
 
-La première version initialise l'interface et la navigation. La base SQLite, l'authentification, les échanges réseau locaux et la synchronisation seront ajoutés dans les prochaines étapes.
+## Limites à traiter avant déploiement industriel
+La base locale et les écrans CRUD sont implémentés, mais le serveur central OPPO, la synchronisation multi-téléphones, les sauvegardes/restaurations, les tests de charge et l'intégration réelle de l'API ChatGPT ne sont pas encore opérationnels. Le champ serveur de l'application ne fait pour le moment qu'un test HTTP `/health`. Ne pas utiliser cette version comme système industriel de production avant ces validations.
