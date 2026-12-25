@@ -1,0 +1,37 @@
+# Serveur central prodgmao (OPPO A12 / Termux)
+
+Ce service expose une API locale sur le Wi-Fi du point d'accès. Il utilise uniquement les modules intégrés à Node.js et stocke son journal de synchronisation dans `data.json`.
+
+## Installation sur le téléphone serveur
+1. Installer Termux depuis une source officielle maintenue (F-Droid ou GitHub de Termux).
+2. Ouvrir Termux et exécuter :
+
+```sh
+pkg update && pkg upgrade
+pkg install nodejs-lts
+termux-wake-lock
+```
+
+3. Copier le dossier `server` du dépôt sur le téléphone, puis entrer dans ce dossier.
+4. Définir un secret long et privé (au moins 32 caractères) :
+
+```sh
+export PRODGMAO_SYNC_TOKEN='REMPLACER_PAR_UN_SECRET_LONG_ET_UNIQUE'
+export PORT=3000
+node server.js
+```
+
+Garder Termux ouvert et le point d'accès Wi-Fi actif. Désactiver l'optimisation batterie pour Termux. Le service doit être relancé après un redémarrage du téléphone.
+
+## Configuration des clients
+Dans prodgmao > Plus > Serveur central Wi-Fi :
+- Adresse : `http://192.168.43.1:3000` seulement si cette adresse est bien la passerelle du hotspot OPPO. Sinon utiliser l'adresse réellement affichée par le réseau.
+- Secret : saisir exactement la même valeur que `PRODGMAO_SYNC_TOKEN`.
+- Tester le serveur, puis lancer Synchroniser.
+
+## API
+- `GET /health` : contrôle de disponibilité.
+- `POST /api/sync` : envoi des modifications locales et réception des événements distants.
+
+## Limites de sécurité et d'exploitation
+Ce serveur est destiné à un pilote sur hotspot privé. Le trafic HTTP n'est pas chiffré : ne pas exposer le port sur Internet ni sur un réseau public. Le secret partagé donne accès à la synchronisation à tout appareil qui le possède. Prévoir TLS, authentification individuelle, sauvegarde automatique, rotation du secret et tests de restauration avant usage industriel. Le journal JSON n'est pas un SGBD transactionnel et convient uniquement à un petit pilote.
