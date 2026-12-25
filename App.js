@@ -1,171 +1,78 @@
-import React, { useState } from "react";
-import {
-  SafeAreaView,
-  ScrollView,
-  StatusBar,
-  StyleSheet,
-  Text,
-  TouchableOpacity,
-  View
-} from "react-native";
+import React, {useEffect,useMemo,useState} from "react";
+import {ActivityIndicator,Alert,KeyboardAvoidingView,Linking,Modal,Platform,SafeAreaView,ScrollView,StatusBar,StyleSheet,Text,TextInput,TouchableOpacity,View} from "react-native";
+import {authenticate,createRecord,dashboardStats,deleteRecord,getSetting,initDatabase,listRecords,setSetting,updateRecord} from "./src/database";
 
-const COLORS = {
-  navy: "#123B5D",
-  blue: "#176B87",
-  teal: "#159A8C",
-  background: "#F4F7FB",
-  white: "#FFFFFF",
-  text: "#172B3A",
-  muted: "#718096",
-  border: "#E4EAF0",
-  orange: "#E89B36",
-  red: "#D95757"
+const C={navy:"#123B5D",blue:"#176B87",teal:"#159A8C",bg:"#F3F6FA",white:"#FFFFFF",text:"#172B3A",muted:"#718096",line:"#E2E8F0",orange:"#D98A26",red:"#C94C4C"};
+const NAV=[["home","Accueil","⌂"],["equipment","Équipements","⚙"],["work_orders","Interventions","🔧"],["maintenance_plans","Préventif","◷"],["stock_items","Stock","▣"],["more","Plus","•••"]];
+const CFG={
+equipment:{title:"Parc des équipements",fields:[["code","Code équipement","text",true],["name","Désignation","text",true],["area","Atelier / secteur"],["category","Famille"],["criticality","Criticité","select",false,["Faible","Moyenne","Élevée","Critique"]],["status","État","select",false,["En service","À l'arrêt","En maintenance","Réformé"]],["manufacturer","Fabricant"],["serial_no","N° série"],["notes","Observations","multiline"]]},
+work_orders:{title:"Ordres de travail",fields:[["title","Objet de l'intervention","text",true],["description","Description","multiline"],["equipment_id","ID équipement"],["priority","Priorité","select",false,["Basse","Normale","Haute","Urgente"]],["status","Statut","select",false,["Demandée","Planifiée","En cours","En attente","Terminée","Annulée"]],["type","Type","select",false,["Corrective","Préventive","Améliorative"]],["requested_by","Demandée par"],["assigned_to","Technicien affecté"],["planned_date","Date prévue (AAAA-MM-JJ)"]]},
+maintenance_plans:{title:"Maintenance préventive",fields:[["equipment_id","ID équipement"],["title","Opération","text",true],["frequency_days","Périodicité (jours)"],["next_due","Prochaine échéance (AAAA-MM-JJ)"],["instructions","Consignes","multiline"],["active","Actif (1 oui / 0 non)"]]},
+stock_items:{title:"Magasin / pièces",fields:[["code","Référence","text",true],["name","Désignation","text",true],["unit","Unité"],["quantity","Quantité disponible"],["min_quantity","Stock minimum"],["location","Emplacement"]]},
+users:{title:"Utilisateurs",fields:[["username","Identifiant","text",true],["full_name","Nom complet","text",true],["role","Rôle","select",true,["ADMINISTRATEUR","RESPONSABLE","TECHNICIEN","OPERATEUR"]],["pin","Nouveau PIN (min. 4 caractères)"],["active","Actif (1 oui / 0 non)"]]}
 };
+const ROLES={ADMINISTRATEUR:"Administrateur",RESPONSABLE:"Responsable",TECHNICIEN:"Technicien",OPERATEUR:"Opérateur"};
+const canEdit=(u,m)=>u&&(u.role==="ADMINISTRATEUR"||u.role==="RESPONSABLE"||(u.role==="TECHNICIEN"&&["equipment","work_orders","maintenance_plans","stock_items"].includes(m))||(u.role==="OPERATEUR"&&m==="work_orders"));
 
-const MENU = [
-  { key: "home", label: "Accueil", icon: "⌂" },
-  { key: "equipment", label: "Équipements", icon: "⚙" },
-  { key: "work", label: "Interventions", icon: "🔧" },
-  { key: "users", label: "Utilisateurs", icon: "♙" }
-];
+function Btn({label,onPress,light=false,small=false}){return <TouchableOpacity onPress={onPress} style={[s.btn,light&&s.btnLight,small&&s.btnSmall]}><Text style={[s.btnText,light&&s.btnLightText]}>{label}</Text></TouchableOpacity>}
+function Stat({label,value,caption,color}){return <View style={s.stat}><View style={[s.dot,{backgroundColor:color}]}/><Text style={s.statLabel}>{label}</Text><Text style={s.statValue}>{value}</Text><Text style={s.caption}>{caption}</Text></View>}
+function FormField({field,value,onChange}){const [key,label,type,required,options]=field;if(type==="select")return <View style={s.field}><Text style={s.fieldLabel}>{label}{required?" *":""}</Text><View style={s.options}>{options.map(o=><TouchableOpacity key={o} onPress={()=>onChange(key,o)} style={[s.option,value===o&&s.optionOn]}><Text style={[s.optionText,value===o&&s.optionTextOn]}>{o}</Text></TouchableOpacity>)}</View></View>;return <View style={s.field}><Text style={s.fieldLabel}>{label}{required?" *":""}</Text><TextInput value={String(value??"")} onChangeText={v=>onChange(key,v)} placeholder={label} placeholderTextColor="#9AA7B4" multiline={type==="multiline"} secureTextEntry={key==="pin"} keyboardType={["equipment_id","frequency_days","quantity","min_quantity","active"].includes(key)?"numeric":"default"} style={[s.input,type==="multiline"&&s.multi]}/></View>}
 
-function StatCard({ title, value, note, accent }) {
-  return (
-    <View style={styles.statCard}>
-      <View style={[styles.statAccent, { backgroundColor: accent }]} />
-      <Text style={styles.statTitle}>{title}</Text>
-      <Text style={styles.statValue}>{value}</Text>
-      <Text style={styles.statNote}>{note}</Text>
-    </View>
-  );
+export default function App(){
+ const [ready,setReady]=useState(false),[user,setUser]=useState(null),[loginName,setLoginName]=useState("admin"),[pin,setPin]=useState(""),[loginError,setLoginError]=useState("");
+ const [active,setActive]=useState("home"),[rows,setRows]=useState([]),[stats,setStats]=useState({equipment:0,open:0,late:0,low:0}),[search,setSearch]=useState("");
+ const [modal,setModal]=useState(false),[editing,setEditing]=useState(null),[form,setForm]=useState({}),[busy,setBusy]=useState(false);
+ const [serverUrl,setServerUrl]=useState(""),[serverState,setServerState]=useState("Non configuré");
+ const cfg=CFG[active],filtered=useMemo(()=>rows.filter(r=>JSON.stringify(r).toLowerCase().includes(search.toLowerCase())),[rows,search]);
+ useEffect(()=>{(async()=>{try{await initDatabase();setServerUrl(await getSetting("server_url"));}catch(e){Alert.alert("Erreur",String(e.message||e));}finally{setReady(true)}})()},[]);
+ async function refresh(){if(!user)return;setStats(await dashboardStats());if(CFG[active])setRows(await listRecords(active));else setRows([])}
+ useEffect(()=>{if(user)refresh().catch(e=>Alert.alert("Erreur",String(e.message||e)))},[active,user]);
+ async function doLogin(){const u=await authenticate(loginName,pin);if(!u){setLoginError("Identifiant ou PIN incorrect.");return}setLoginError("");setUser(u);setPin("");setActive("home")}
+ function newRecord(){const f={};cfg.fields.forEach(([k,,t,,opts])=>f[k]=t==="select"?opts[0]:"");if(active==="work_orders")Object.assign(f,{status:"Demandée",priority:"Normale",type:"Corrective",requested_by:user.full_name});if(active==="equipment")Object.assign(f,{status:"En service",criticality:"Moyenne"});if(active==="users")Object.assign(f,{role:"TECHNICIEN",active:"1"});setEditing(null);setForm(f);setModal(true)}
+ function editRecord(r){setEditing(r);setForm({...r,pin:""});setModal(true)}
+ async function save(){const missing=cfg.fields.filter(f=>f[3]&&!String(form[f[0]]??"").trim());if(missing.length){Alert.alert("Champs obligatoires",missing.map(f=>f[1]).join(", "));return}try{setBusy(true);if(editing)await updateRecord(active,editing.id,form,user.id);else await createRecord(active,form,user.id);setModal(false);await refresh()}catch(e){Alert.alert("Erreur d'enregistrement",String(e.message||e))}finally{setBusy(false)}}
+ function remove(r){Alert.alert("Suppression","Confirmer la suppression ?",[{text:"Annuler",style:"cancel"},{text:"Supprimer",style:"destructive",onPress:async()=>{try{await deleteRecord(active,r.id,user.id);await refresh()}catch(e){Alert.alert("Erreur",String(e.message||e))}}}])}
+ async function saveServer(){await setSetting("server_url",serverUrl.trim().replace(/\/$/,""));Alert.alert("Enregistré","Adresse sauvegardée sur cet appareil.")}
+ async function testServer(){const url=serverUrl.trim().replace(/\/$/,"");if(!url){setServerState("Adresse manquante");return}setServerState("Test…");try{const r=await fetch(url+"/health");setServerState(r.ok?"Serveur accessible":"Réponse HTTP "+r.status)}catch(e){setServerState("Injoignable : vérifier Wi-Fi et IP")}}
+ if(!ready)return <SafeAreaView style={s.center}><ActivityIndicator size="large" color={C.teal}/><Text style={s.muted}>Initialisation de prodgmao…</Text></SafeAreaView>;
+ if(!user)return <SafeAreaView style={s.login}><StatusBar backgroundColor={C.navy} barStyle="light-content"/><View style={s.loginCard}><Text style={s.loginBrand}>prodgmao</Text><Text style={s.muted}>Gestion de maintenance industrielle</Text><Text style={s.loginTitle}>Connexion</Text><Text style={s.fieldLabel}>Identifiant</Text><TextInput value={loginName} onChangeText={setLoginName} autoCapitalize="none" style={s.input}/><Text style={s.fieldLabel}>Code PIN</Text><TextInput value={pin} onChangeText={setPin} secureTextEntry keyboardType="number-pad" style={s.input} onSubmitEditing={doLogin}/>{!!loginError&&<Text style={s.error}>{loginError}</Text>}<Btn label="Se connecter" onPress={doLogin}/><Text style={s.loginHint}>Premier accès : admin / 1234. Modifie ce code après connexion.</Text></View></SafeAreaView>;
+ return <SafeAreaView style={s.safe}>
+  <StatusBar backgroundColor={C.navy} barStyle="light-content"/>
+  <View style={s.header}><View><Text style={s.brand}>prodgmao</Text><Text style={s.headerSub}>{user.full_name} · {ROLES[user.role]||user.role}</Text></View><TouchableOpacity style={s.avatar} onPress={()=>Alert.alert("Session",user.username,[{text:"Fermer",style:"cancel"},{text:"Déconnexion",onPress:()=>setUser(null)}])}><Text style={s.avatarText}>{user.full_name.slice(0,1).toUpperCase()}</Text></TouchableOpacity></View>
+  <ScrollView contentContainerStyle={s.content} keyboardShouldPersistTaps="handled">
+   <Text style={s.eyebrow}>GESTION DE MAINTENANCE</Text><Text style={s.title}>{active==="home"?"Tableau de bord":active==="more"?"Paramètres & outils":cfg.title}</Text>
+   {active==="home"?<>
+    <View style={s.welcome}><Text style={s.welcomeTitle}>Bonjour {user.full_name}</Text><Text style={s.welcomeText}>Suivi du parc, des ordres de travail et de la maintenance.</Text><Text style={s.local}>● Base SQLite locale active · Mode hors connexion</Text></View>
+    <View style={s.stats}>{[[ "Équipements",stats.equipment,"Parc enregistré",C.blue],["OT ouverts",stats.open,"À traiter",C.orange],["Préventif en retard",stats.late,"Échéances dépassées",C.red],["Stock faible",stats.low,"Sous le minimum",C.teal]].map(x=><Stat key={x[0]} label={x[0]} value={x[1]} caption={x[2]} color={x[3]}/>)}</View>
+    <Text style={s.section}>Accès rapide</Text>{NAV.filter(x=>x[0]!=="home").map(x=><TouchableOpacity key={x[0]} style={s.menuRow} onPress={()=>setActive(x[0])}><Text style={s.menuIcon}>{x[2]}</Text><Text style={s.menuText}>{x[1]}</Text><Text style={s.arrow}>›</Text></TouchableOpacity>)}
+   </>:active==="more"?<>
+    <View style={s.panel}><Text style={s.panelTitle}>Compte et sécurité</Text><Text style={s.muted}>Session : {user.username} · {ROLES[user.role]}</Text>{user.role==="ADMINISTRATEUR"&&<Btn label="Gérer les utilisateurs" light onPress={()=>setActive("users")}/>}</View>
+    <View style={s.panel}><Text style={s.panelTitle}>Serveur central Wi-Fi</Text><Text style={s.muted}>Adresse du serveur local (ex. http://192.168.43.1:3000).</Text><TextInput value={serverUrl} onChangeText={setServerUrl} autoCapitalize="none" style={s.input} placeholder="http://192.168.43.1:3000"/><View style={s.inline}><Btn label="Enregistrer" onPress={saveServer} small/><Btn label="Tester" onPress={testServer} light small/></View><Text style={s.serverState}>{serverState}</Text><Text style={s.smallNote}>Le test vérifie uniquement l'accès réseau. Le service central et la synchronisation multi-téléphones restent à déployer et valider.</Text></View>
+    <View style={s.panel}><Text style={s.panelTitle}>Assistant ChatGPT</Text><Text style={s.muted}>L'intégration API dans l'application nécessite un service serveur et une clé API sécurisée. Aucune clé ne doit être incluse dans l'APK.</Text><Btn label="Ouvrir ChatGPT" light onPress={()=>Linking.openURL("https://chatgpt.com")}/></View>
+    <View style={s.panel}><Text style={s.panelTitle}>À propos</Text><Text style={s.muted}>prodgmao · Version 1.0.0 · Stockage local SQLite</Text></View>
+   </>:cfg?<>
+    <View style={s.toolbar}><TextInput value={search} onChangeText={setSearch} style={[s.input,s.search]} placeholder="Rechercher…"/>{canEdit(user,active)&&<Btn label="+ Ajouter" onPress={newRecord} small/>}</View>
+    {!canEdit(user,active)&&<Text style={s.smallNote}>Consultation seule pour votre profil.</Text>}
+    {!filtered.length?<View style={s.empty}><Text style={s.emptyTitle}>Aucun enregistrement</Text><Text style={s.muted}>Ajoute le premier élément de ce module.</Text></View>:filtered.map(r=><View key={r.id} style={s.record}><View style={{flex:1}}><Text style={s.recordTitle}>{r.title||r.name||r.full_name||r.code||r.number||r.username}</Text><Text style={s.recordSub}>{active==="work_orders"?[r.number,r.type,r.priority,r.status].filter(Boolean).join(" · "):active==="equipment"?[r.code,r.area,r.status].filter(Boolean).join(" · "):active==="users"?[r.username,ROLES[r.role],r.active?"Actif":"Inactif"].join(" · "):active==="stock_items"?[r.code,r.quantity,r.unit,"Min "+r.min_quantity].join(" · "):["Équipement #"+(r.equipment_id||"—"),r.next_due||"Sans date"].join(" · ")}</Text></View><View style={s.actions}>{canEdit(user,active)&&<TouchableOpacity onPress={()=>editRecord(r)}><Text style={s.action}>Modifier</Text></TouchableOpacity>}{user.role==="ADMINISTRATEUR"&&active!=="users"&&<TouchableOpacity onPress={()=>remove(r)}><Text style={[s.action,{color:C.red}]}>Supprimer</Text></TouchableOpacity>}</View></View>)}
+   </>:<Text style={s.muted}>Module indisponible.</Text>}
+   <Text style={s.footer}>prodgmao · Données conservées sur cet appareil</Text>
+  </ScrollView>
+  <View style={s.bottom}>{NAV.map(x=><TouchableOpacity key={x[0]} style={s.navItem} onPress={()=>{setActive(x[0]);setSearch("")}}><Text style={[s.navIcon,active===x[0]&&s.navOn]}>{x[2]}</Text><Text style={[s.navLabel,active===x[0]&&s.navOn]}>{x[1]}</Text></TouchableOpacity>)}</View>
+  <Modal visible={modal} animationType="slide" onRequestClose={()=>setModal(false)}><SafeAreaView style={s.modal}><KeyboardAvoidingView style={{flex:1}} behavior={Platform.OS==="ios"?"padding":undefined}><View style={s.modalHead}><Text style={s.modalTitle}>{editing?"Modifier":"Nouvel élément"} · {cfg?.title}</Text><TouchableOpacity onPress={()=>setModal(false)}><Text style={s.close}>✕</Text></TouchableOpacity></View><ScrollView contentContainerStyle={s.form} keyboardShouldPersistTaps="handled">{cfg.fields.map(f=><FormField key={f[0]} field={f} value={form[f[0]]} onChange={(k,v)=>setForm(old=>({...old,[k]:v}))}/ >)}<Btn label={busy?"Enregistrement…":"Enregistrer"} onPress={save}/></ScrollView></KeyboardAvoidingView></SafeAreaView></Modal>
+ </SafeAreaView>
 }
 
-function EmptyModule({ title, description }) {
-  return (
-    <View style={styles.emptyCard}>
-      <Text style={styles.emptyTitle}>{title}</Text>
-      <Text style={styles.emptyText}>{description}</Text>
-      <Text style={styles.comingSoon}>Module initialisé — données à connecter</Text>
-    </View>
-  );
-}
-
-export default function App() {
-  const [active, setActive] = useState("home");
-  const activeLabel = MENU.find((item) => item.key === active)?.label || "Accueil";
-
-  return (
-    <SafeAreaView style={styles.safe}>
-      <StatusBar barStyle="light-content" backgroundColor={COLORS.navy} />
-      <View style={styles.header}>
-        <View>
-          <Text style={styles.brand}>prodgmao</Text>
-          <Text style={styles.subtitle}>Gestion de maintenance industrielle</Text>
-        </View>
-        <View style={styles.avatar}><Text style={styles.avatarText}>A</Text></View>
-      </View>
-
-      <ScrollView contentContainerStyle={styles.content}>
-        <Text style={styles.eyebrow}>TABLEAU DE BORD</Text>
-        <Text style={styles.pageTitle}>{activeLabel}</Text>
-
-        {active === "home" ? (
-          <>
-            <View style={styles.welcomeCard}>
-              <Text style={styles.welcomeTitle}>Bienvenue sur prodgmao</Text>
-              <Text style={styles.welcomeText}>
-                Suivez les équipements et les interventions de votre installation.
-              </Text>
-              <View style={styles.connectionRow}>
-                <View style={styles.onlineDot} />
-                <Text style={styles.connectionText}>Mode local prêt — synchronisation à configurer</Text>
-              </View>
-            </View>
-
-            <Text style={styles.sectionTitle}>Vue générale</Text>
-            <View style={styles.statsGrid}>
-              <StatCard title="Équipements" value="—" note="Parc machines" accent={COLORS.blue} />
-              <StatCard title="Interventions" value="—" note="En cours" accent={COLORS.orange} />
-              <StatCard title="En attente" value="—" note="Demandes" accent={COLORS.red} />
-              <StatCard title="Utilisateurs" value="—" note="Comptes actifs" accent={COLORS.teal} />
-            </View>
-
-            <Text style={styles.sectionTitle}>Accès rapide</Text>
-            <View style={styles.quickGrid}>
-              {MENU.filter((item) => item.key !== "home").map((item) => (
-                <TouchableOpacity key={item.key} style={styles.quickButton} onPress={() => setActive(item.key)}>
-                  <Text style={styles.quickIcon}>{item.icon}</Text>
-                  <Text style={styles.quickLabel}>{item.label}</Text>
-                  <Text style={styles.quickArrow}>›</Text>
-                </TouchableOpacity>
-              ))}
-            </View>
-          </>
-        ) : active === "equipment" ? (
-          <EmptyModule title="Gestion des équipements" description="Référentiel des machines, lignes, organes, localisation et fiches techniques." />
-        ) : active === "work" ? (
-          <EmptyModule title="Gestion des interventions" description="Demandes, priorités, affectation des techniciens, suivi et historique des travaux." />
-        ) : (
-          <EmptyModule title="Gestion des utilisateurs" description="Comptes et droits : Administrateur, Responsable, Technicien et Opérateur." />
-        )}
-
-        <Text style={styles.footer}>prodgmao • Version 1.0.0</Text>
-      </ScrollView>
-
-      <View style={styles.bottomNav}>
-        {MENU.map((item) => {
-          const selected = active === item.key;
-          return (
-            <TouchableOpacity key={item.key} style={styles.navItem} onPress={() => setActive(item.key)}>
-              <Text style={[styles.navIcon, selected && styles.navSelected]}>{item.icon}</Text>
-              <Text style={[styles.navLabel, selected && styles.navSelected]}>{item.label}</Text>
-            </TouchableOpacity>
-          );
-        })}
-      </View>
-    </SafeAreaView>
-  );
-}
-
-const styles = StyleSheet.create({
-  safe: { flex: 1, backgroundColor: COLORS.background },
-  header: {
-    backgroundColor: COLORS.navy, paddingHorizontal: 20, paddingTop: 14,
-    paddingBottom: 18, flexDirection: "row", alignItems: "center", justifyContent: "space-between"
-  },
-  brand: { color: COLORS.white, fontSize: 25, fontWeight: "800", letterSpacing: 0.3 },
-  subtitle: { color: "#C6D7E5", fontSize: 11, marginTop: 3 },
-  avatar: { width: 38, height: 38, borderRadius: 19, backgroundColor: COLORS.teal, alignItems: "center", justifyContent: "center" },
-  avatarText: { color: COLORS.white, fontSize: 16, fontWeight: "700" },
-  content: { padding: 18, paddingBottom: 28 },
-  eyebrow: { color: COLORS.teal, fontWeight: "800", fontSize: 10, letterSpacing: 1.4, marginTop: 4 },
-  pageTitle: { color: COLORS.text, fontSize: 25, fontWeight: "800", marginTop: 5, marginBottom: 16 },
-  welcomeCard: { backgroundColor: COLORS.navy, borderRadius: 16, padding: 18, marginBottom: 20 },
-  welcomeTitle: { color: COLORS.white, fontSize: 18, fontWeight: "800" },
-  welcomeText: { color: "#D4E2EC", fontSize: 13, lineHeight: 19, marginTop: 7 },
-  connectionRow: { flexDirection: "row", alignItems: "center", marginTop: 15 },
-  onlineDot: { width: 8, height: 8, borderRadius: 4, backgroundColor: "#55D6A5", marginRight: 8 },
-  connectionText: { color: "#C6D7E5", fontSize: 10 },
-  sectionTitle: { color: COLORS.text, fontWeight: "800", fontSize: 16, marginBottom: 11, marginTop: 3 },
-  statsGrid: { flexDirection: "row", flexWrap: "wrap", justifyContent: "space-between", marginBottom: 20 },
-  statCard: { width: "48.5%", backgroundColor: COLORS.white, borderRadius: 13, padding: 13, marginBottom: 10, borderWidth: 1, borderColor: COLORS.border, overflow: "hidden" },
-  statAccent: { height: 3, width: 28, borderRadius: 2, marginBottom: 10 },
-  statTitle: { color: COLORS.muted, fontSize: 11, fontWeight: "600" },
-  statValue: { color: COLORS.text, fontSize: 25, fontWeight: "800", marginTop: 5 },
-  statNote: { color: COLORS.muted, fontSize: 10, marginTop: 3 },
-  quickGrid: { gap: 9 },
-  quickButton: { backgroundColor: COLORS.white, borderRadius: 12, padding: 14, flexDirection: "row", alignItems: "center", borderWidth: 1, borderColor: COLORS.border },
-  quickIcon: { fontSize: 19, width: 34, color: COLORS.blue },
-  quickLabel: { flex: 1, color: COLORS.text, fontWeight: "700", fontSize: 13 },
-  quickArrow: { color: COLORS.muted, fontSize: 24 },
-  emptyCard: { backgroundColor: COLORS.white, borderRadius: 14, borderWidth: 1, borderColor: COLORS.border, padding: 18, minHeight: 160 },
-  emptyTitle: { color: COLORS.text, fontSize: 17, fontWeight: "800" },
-  emptyText: { color: COLORS.muted, fontSize: 13, lineHeight: 20, marginTop: 10 },
-  comingSoon: { color: COLORS.teal, fontSize: 11, fontWeight: "700", marginTop: 20 },
-  footer: { textAlign: "center", color: "#9AA8B5", fontSize: 10, marginTop: 22 },
-  bottomNav: { backgroundColor: COLORS.white, borderTopWidth: 1, borderTopColor: COLORS.border, flexDirection: "row", paddingTop: 8, paddingBottom: 7 },
-  navItem: { flex: 1, alignItems: "center", justifyContent: "center" },
-  navIcon: { color: COLORS.muted, fontSize: 19, height: 23 },
-  navLabel: { color: COLORS.muted, fontSize: 9, marginTop: 2 },
-  navSelected: { color: COLORS.teal, fontWeight: "800" }
+const s=StyleSheet.create({
+ safe:{flex:1,backgroundColor:C.bg},center:{flex:1,justifyContent:"center",alignItems:"center",gap:12,backgroundColor:C.bg},muted:{fontSize:12,color:C.muted,lineHeight:18},
+ login:{flex:1,backgroundColor:C.navy,justifyContent:"center",padding:22},loginCard:{backgroundColor:C.white,borderRadius:20,padding:22},loginBrand:{fontSize:30,fontWeight:"900",color:C.navy},loginTitle:{fontSize:21,fontWeight:"800",color:C.text,marginVertical:20},loginHint:{fontSize:11,color:C.muted,textAlign:"center",marginTop:14,lineHeight:17},error:{color:C.red,fontSize:12,marginBottom:10},
+ header:{backgroundColor:C.navy,paddingHorizontal:18,paddingTop:12,paddingBottom:15,flexDirection:"row",alignItems:"center",justifyContent:"space-between"},brand:{color:C.white,fontSize:24,fontWeight:"900"},headerSub:{color:"#D0DFE9",fontSize:11,marginTop:3},avatar:{width:38,height:38,borderRadius:19,backgroundColor:C.teal,alignItems:"center",justifyContent:"center"},avatarText:{color:C.white,fontWeight:"800",fontSize:16},
+ content:{padding:16,paddingBottom:25},eyebrow:{color:C.teal,fontSize:10,fontWeight:"800",letterSpacing:1.2},title:{fontSize:24,fontWeight:"900",color:C.text,marginTop:5,marginBottom:15},welcome:{backgroundColor:C.navy,borderRadius:15,padding:17,marginBottom:16},welcomeTitle:{color:C.white,fontSize:18,fontWeight:"800"},welcomeText:{color:"#D6E3EC",fontSize:12,lineHeight:18,marginTop:6},local:{color:"#7BE0B2",fontSize:10,marginTop:13},
+ stats:{flexDirection:"row",flexWrap:"wrap",justifyContent:"space-between",marginBottom:15},stat:{width:"48.5%",backgroundColor:C.white,borderRadius:13,borderWidth:1,borderColor:C.line,padding:13,marginBottom:9},dot:{width:8,height:8,borderRadius:4,marginBottom:8},statLabel:{color:C.muted,fontSize:11},statValue:{fontSize:25,fontWeight:"900",color:C.text,marginTop:3},caption:{color:C.muted,fontSize:10,marginTop:3},section:{fontSize:16,fontWeight:"800",color:C.text,marginBottom:9},
+ menuRow:{backgroundColor:C.white,borderRadius:12,borderWidth:1,borderColor:C.line,padding:13,flexDirection:"row",alignItems:"center",marginBottom:8},menuIcon:{fontSize:19,width:35,color:C.blue},menuText:{flex:1,fontWeight:"700",color:C.text,fontSize:13},arrow:{fontSize:22,color:C.muted},
+ toolbar:{flexDirection:"row",alignItems:"center",gap:8,marginBottom:12},input:{backgroundColor:C.white,borderColor:C.line,borderWidth:1,borderRadius:9,paddingHorizontal:12,paddingVertical:10,fontSize:13,color:C.text,marginBottom:9},search:{flex:1,marginBottom:0},btn:{backgroundColor:C.teal,borderRadius:9,paddingVertical:12,paddingHorizontal:15,alignItems:"center",justifyContent:"center",marginTop:5},btnText:{color:C.white,fontWeight:"800",fontSize:12},btnLight:{backgroundColor:"#EAF2F6"},btnLightText:{color:C.navy},btnSmall:{paddingVertical:9,paddingHorizontal:12,marginTop:0},
+ record:{backgroundColor:C.white,borderWidth:1,borderColor:C.line,borderRadius:12,padding:13,marginBottom:8,flexDirection:"row",alignItems:"center",gap:8},recordTitle:{fontSize:13,fontWeight:"800",color:C.text},recordSub:{fontSize:10,color:C.muted,marginTop:4},actions:{gap:8,alignItems:"flex-end"},action:{fontSize:10,color:C.blue,fontWeight:"800"},empty:{backgroundColor:C.white,padding:22,borderRadius:13,alignItems:"center",marginTop:10},emptyTitle:{fontSize:15,fontWeight:"800",color:C.text,marginBottom:6},
+ panel:{backgroundColor:C.white,borderWidth:1,borderColor:C.line,borderRadius:13,padding:15,marginBottom:12},panelTitle:{fontSize:15,fontWeight:"800",color:C.text,marginBottom:8},inline:{flexDirection:"row",gap:8,marginTop:4},serverState:{fontSize:11,color:C.teal,marginTop:9,fontWeight:"700"},smallNote:{fontSize:10,color:C.muted,lineHeight:16,marginTop:8},
+ bottom:{backgroundColor:C.white,borderTopWidth:1,borderTopColor:C.line,flexDirection:"row",paddingTop:7,paddingBottom:6},navItem:{flex:1,alignItems:"center",justifyContent:"center"},navIcon:{fontSize:17,height:21,color:C.muted},navLabel:{fontSize:8,color:C.muted},navOn:{color:C.teal,fontWeight:"900"},footer:{textAlign:"center",color:"#9AA8B5",fontSize:10,marginTop:20},
+ field:{marginBottom:12},fieldLabel:{fontSize:11,fontWeight:"700",color:C.text,marginBottom:6},multi:{minHeight:78,textAlignVertical:"top"},options:{flexDirection:"row",flexWrap:"wrap",gap:6},option:{borderWidth:1,borderColor:C.line,borderRadius:8,paddingVertical:7,paddingHorizontal:9,backgroundColor:C.white},optionOn:{backgroundColor:C.navy,borderColor:C.navy},optionText:{fontSize:10,color:C.text},optionTextOn:{color:C.white,fontWeight:"800"},
+ modal:{flex:1,backgroundColor:C.bg},modalHead:{backgroundColor:C.navy,padding:16,flexDirection:"row",alignItems:"center',justifyContent:"space-between"},modalTitle:{color:C.white,fontSize:15,fontWeight:"800",flex:1},close:{color:C.white,fontSize:22,paddingHorizontal:6},form:{padding:17,paddingBottom:35}
 });
