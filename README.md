@@ -1,6 +1,6 @@
 # prodgmao
 
-Application Android de gestion de maintenance industrielle développée avec React Native et Expo SDK 58.
+Application Android de gestion de maintenance industrielle, développée avec React Native et Expo SDK 58.
 
 ## Identité
 - Nom affiché : prodgmao
@@ -9,36 +9,42 @@ Application Android de gestion de maintenance industrielle développée avec Rea
 - Compte Expo configuré : hamza.kh
 - Langue : français
 
-## Modules actuellement codés
-- Tableau de bord avec indicateurs.
-- Parc équipements : création, consultation, modification et suppression.
-- Ordres de travail : demandes, priorité, type, statut et affectation.
-- Maintenance préventive : périodicité et prochaine échéance.
-- Magasin : pièces, quantités et seuil minimum.
-- Utilisateurs : rôles Administrateur, Responsable, Technicien et Opérateur.
-- Base SQLite locale persistante et fonctionnement hors connexion.
-- Journal d'audit local.
-- Configuration d'une adresse de serveur central et test de disponibilité.
+## Modules mobiles codés
+- Tableau de bord : équipements, OT ouverts, préventif en retard et stock faible.
+- Parc équipements : ajout, consultation, modification et suppression.
+- Ordres de travail : demandes correctives, préventives et amélioratives, priorité, statut et affectation.
+- Maintenance préventive : périodicité et échéance.
+- Magasin : références, quantités, seuils minimums et emplacement.
+- Utilisateurs : Administrateur, Responsable, Technicien et Opérateur.
+- Base SQLite persistante, mode hors connexion, PIN local et journal d'audit.
+- File locale des changements et synchronisation par événements avec le serveur central.
+
+## Serveur central OPPO
+Le serveur Node.js minimal est dans `server/`. Guide d'installation Termux : [server/README.md](server/README.md).
+
+Sur le téléphone serveur, définir `PRODGMAO_SYNC_TOKEN` (secret long, privé) et lancer `node server.js`. Dans l'application, ouvrir Plus > Serveur central Wi-Fi, saisir l'adresse IP réelle du serveur et le même secret, puis tester et synchroniser.
+
+Le serveur doit rester actif dans Termux. L'adresse `192.168.43.1` n'est qu'un exemple : vérifier la passerelle réelle du hotspot OPPO.
 
 ## Premier accès
-- Identifiant : admin
-- PIN initial : 1234
-- À changer immédiatement après le premier accès.
+- Identifiant : `admin`
+- PIN initial : `1234`
+- Changer immédiatement le PIN depuis Plus > Gérer les utilisateurs.
+- Le compte initial admin utilise une identité de synchronisation commune aux appareils du pilote.
 
-## Compatibilité
-Expo SDK 58 / React Native 0.88 / React 19.3. SDK 58 prend en charge Android 7 et versions ultérieures, donc Android 9 est dans la plage de compatibilité. La compatibilité doit néanmoins être vérifiée sur le téléphone cible.
+## Compatibilité et compilation
+- Expo SDK 58, React Native 0.88, React 19.3.
+- Android 7+ pris en charge par SDK 58 ; Android 9 est dans la plage annoncée par Expo.
+- APK installable : profil EAS `preview`.
 
-## Installation des dépendances
+Commandes :
 ```bash
 npm install
 npx expo-doctor
-```
-
-## Compilation APK
-Le profil EAS `preview` est configuré pour générer un APK installable :
-```bash
 npx eas-cli@latest build --platform android --profile preview
 ```
 
-## Limites à traiter avant déploiement industriel
-La base locale et les écrans CRUD sont implémentés, mais le serveur central OPPO, la synchronisation multi-téléphones, les sauvegardes/restaurations, les tests de charge et l'intégration réelle de l'API ChatGPT ne sont pas encore opérationnels. Le champ serveur de l'application ne fait pour le moment qu'un test HTTP `/health`. Ne pas utiliser cette version comme système industriel de production avant ces validations.
+## Important avant usage industriel
+Le dépôt contient les modules mobiles et un premier service de synchronisation. Ils doivent encore être testés ensemble sur l'OPPO A12 et sur 2 à 3 téléphones, notamment les conflits de modification, les suppressions, les relations équipement/OT, les sauvegardes et la reprise après arrêt du serveur. Le service local utilise HTTP et un secret partagé : le réserver au hotspot privé, ne jamais exposer le port à Internet. Il n'est pas encore certifié pour un usage de production.
+
+L'assistant ChatGPT ouvre actuellement ChatGPT dans le navigateur. L'intégration directe de l'API OpenAI dans prodgmao n'est pas incluse : elle nécessite un backend sécurisé et une clé API qui ne doit jamais être embarquée dans l'APK.
