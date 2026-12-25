@@ -8,11 +8,13 @@ Ce service expose une API locale sur le Wi-Fi du point d'accès. Il utilise uniq
 
 ```sh
 pkg update && pkg upgrade
-pkg install nodejs-lts
+pkg install git nodejs-lts
 termux-wake-lock
+git clone https://github.com/hamza-khaldi/prodgmao.git
+cd prodgmao/server
 ```
 
-3. Copier le dossier `server` du dépôt sur le téléphone, puis entrer dans ce dossier.
+3. Le dépôt est maintenant cloné et le terminal se trouve dans `prodgmao/server`.
 4. Définir un secret long et privé (au moins 32 caractères) :
 
 ```sh
