@@ -47,4 +47,4 @@ npx eas-cli@latest build --platform android --profile preview
 ## Important avant usage industriel
 Le dépôt contient les modules mobiles et un premier service de synchronisation. Ils doivent encore être testés ensemble sur l'OPPO A12 et sur 2 à 3 téléphones, notamment les conflits de modification, les suppressions, les relations équipement/OT, les sauvegardes et la reprise après arrêt du serveur. Le service local utilise HTTP et un secret partagé : le réserver au hotspot privé, ne jamais exposer le port à Internet. Il n'est pas encore certifié pour un usage de production.
 
-L'assistant ChatGPT ouvre actuellement ChatGPT dans le navigateur. L'intégration directe de l'API OpenAI dans prodgmao n'est pas incluse : elle nécessite un backend sécurisé et une clé API qui ne doit jamais être embarquée dans l'APK.
+L'application comporte un écran Assistant IA relié à la route serveur `/api/assistant`. Pour l'activer, définir `OPENAI_API_KEY` dans Termux sur l'OPPO. La clé ne doit jamais être embarquée dans l'APK. Le serveur utilise l'API Responses d'OpenAI et le modèle `gpt-6-luna` par défaut. L'utilisation de l'API est facturée séparément d'un abonnement ChatGPT.
