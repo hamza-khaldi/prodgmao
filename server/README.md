@@ -18,6 +18,9 @@ termux-wake-lock
 ```sh
 export PRODGMAO_SYNC_TOKEN='REMPLACER_PAR_UN_SECRET_LONG_ET_UNIQUE'
 export PORT=3000
+# Facultatif : active l'assistant IA intégré
+export OPENAI_API_KEY='TA_CLE_API_OPENAI'
+export OPENAI_MODEL='gpt-6-luna'
 node server.js
 ```
 
@@ -32,6 +35,9 @@ Dans prodgmao > Plus > Serveur central Wi-Fi :
 ## API
 - `GET /health` : contrôle de disponibilité.
 - `POST /api/sync` : envoi des modifications locales et réception des événements distants.
+- `POST /api/assistant` : relais sécurisé vers l'API OpenAI Responses, activé uniquement si `OPENAI_API_KEY` est défini.
+
+L'API OpenAI est facturée séparément de l'abonnement ChatGPT. La clé reste dans l'environnement Termux du serveur et ne doit jamais être placée dans l'application mobile. Le modèle par défaut est `gpt-6-luna`; il peut être changé avec `OPENAI_MODEL`.
 
 ## Limites de sécurité et d'exploitation
 Ce serveur est destiné à un pilote sur hotspot privé. Le trafic HTTP n'est pas chiffré : ne pas exposer le port sur Internet ni sur un réseau public. Le secret partagé donne accès à la synchronisation à tout appareil qui le possède. Prévoir TLS, authentification individuelle, sauvegarde automatique, rotation du secret et tests de restauration avant usage industriel. Le journal JSON n'est pas un SGBD transactionnel et convient uniquement à un petit pilote.
