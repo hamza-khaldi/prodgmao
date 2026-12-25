@@ -24,5 +24,7 @@ jobs:
         run: npm install --no-audit --no-fund
       - name: Check Expo dependencies
         run: npx expo-doctor
+      - name: Generate Android native project
+        run: npx expo prebuild --platform android --no-install
       - name: Bundle Android JavaScript
         run: npx expo export --platform android
