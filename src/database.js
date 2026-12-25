@@ -36,7 +36,7 @@ export async function initDatabase(){
  CREATE INDEX IF NOT EXISTS idx_plan_due ON maintenance_plans(next_due);
  `);
  const admin=await database.getFirstAsync("SELECT id FROM users WHERE username=?","admin");
- if(!admin){const c=await credentials("1234"),t=stamp();await database.runAsync("INSERT INTO users(uuid,username,full_name,role,pin_hash,salt,active,created_at,updated_at) VALUES(?,?,?,?,?,?,1,?,?)",Crypto.randomUUID(),"admin","Administrateur","ADMINISTRATEUR",c.pin_hash,c.salt,t,t);}
+ if(!admin){const salt="prodgmao-initial-admin-salt-v1",pin_hash=await pinHash("1234",salt),t=stamp();await database.runAsync("INSERT INTO users(uuid,username,full_name,role,pin_hash,salt,active,created_at,updated_at) VALUES(?,?,?,?,?,?,1,?,?)","00000000-0000-4000-8000-000000000001","admin","Administrateur","ADMINISTRATEUR",pin_hash,salt,t,t);}
  return database;
 }
 export async function authenticate(username,pin){const d=await db(),u=await d.getFirstAsync("SELECT * FROM users WHERE username=? AND active=1",String(username).trim());if(!u)return null;return await pinHash(pin,u.salt)===u.pin_hash?{id:u.id,uuid:u.uuid,username:u.username,full_name:u.full_name,role:u.role}:null;}
