@@ -10,13 +10,15 @@
     "splash": {
       "backgroundColor": "#F4F7FB"
     },
+    "plugins": [
+      "./plugins/withCleartextTraffic"
+    ],
     "android": {
       "package": "com.hamzakhaldi.prodgmao",
       "versionCode": 1,
       "adaptiveIcon": {
         "backgroundColor": "#123B5D"
-      },
-      "usesCleartextTraffic": true
+      }
     },
     "extra": {
       "appName": "prodgmao"
