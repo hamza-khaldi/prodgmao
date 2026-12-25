@@ -16,6 +16,10 @@ jobs:
         uses: actions/setup-node@v4
         with:
           node-version: 22.13.1
+      - name: Validate central server syntax
+        run: node --check server/server.js
+      - name: Test central server API
+        run: node --test server/server.test.js
       - name: Install dependencies
         run: npm install --no-audit --no-fund
       - name: Check Expo dependencies
