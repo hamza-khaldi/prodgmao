@@ -1,5 +1,5 @@
 import React, {useEffect,useMemo,useState} from "react";
-import {ActivityIndicator,Alert,KeyboardAvoidingView,Linking,Modal,Platform,SafeAreaView,ScrollView,StatusBar,StyleSheet,Text,TextInput,TouchableOpacity,View} from "react-native";
+import {ActivityIndicator,Alert,KeyboardAvoidingView,Modal,Platform,SafeAreaView,ScrollView,StatusBar,StyleSheet,Text,TextInput,TouchableOpacity,View} from "react-native";
 import {authenticate,createRecord,dashboardStats,deleteRecord,getSetting,initDatabase,listRecords,setSetting,syncNow,updateRecord} from "./src/database";
 
 const C={navy:"#123B5D",blue:"#176B87",teal:"#159A8C",bg:"#F3F6FA",white:"#FFFFFF",text:"#172B3A",muted:"#718096",line:"#E2E8F0",orange:"#D98A26",red:"#C94C4C"};
