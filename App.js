@@ -20,15 +20,15 @@ function Stat({label,value,caption,color}){return <View style={s.stat}><View sty
 function FormField({field,value,onChange}){const [key,label,type,required,options]=field;if(type==="select")return <View style={s.field}><Text style={s.fieldLabel}>{label}{required?" *":""}</Text><View style={s.options}>{options.map(o=><TouchableOpacity key={o} onPress={()=>onChange(key,o)} style={[s.option,value===o&&s.optionOn]}><Text style={[s.optionText,value===o&&s.optionTextOn]}>{o}</Text></TouchableOpacity>)}</View></View>;return <View style={s.field}><Text style={s.fieldLabel}>{label}{required?" *":""}</Text><TextInput value={String(value??"")} onChangeText={v=>onChange(key,v)} placeholder={label} placeholderTextColor="#9AA7B4" multiline={type==="multiline"} secureTextEntry={key==="pin"} keyboardType={["equipment_id","frequency_days","quantity","min_quantity","active"].includes(key)?"numeric":"default"} style={[s.input,type==="multiline"&&s.multi]}/></View>}
 
 export default function App(){
- const [ready,setReady]=useState(false),[user,setUser]=useState(null);
+ const [ready,setReady]=useState(false),[user,setUser]=useState(null),[bootError,setBootError]=useState("");
  const [active,setActive]=useState("home"),[rows,setRows]=useState([]),[stats,setStats]=useState({equipment:0,open:0,late:0,low:0}),[search,setSearch]=useState("");
  const [modal,setModal]=useState(false),[editing,setEditing]=useState(null),[form,setForm]=useState({}),[busy,setBusy]=useState(false);
  const [serverUrl,setServerUrl]=useState(""),[serverToken,setServerToken]=useState(""),[serverState,setServerState]=useState("Non configuré"),[syncState,setSyncState]=useState("");
  const [assistantMessages,setAssistantMessages]=useState([]),[assistantInput,setAssistantInput]=useState(""),[assistantBusy,setAssistantBusy]=useState(false);
  const cfg=CFG[active],filtered=useMemo(()=>rows.filter(r=>JSON.stringify(r).toLowerCase().includes(search.toLowerCase())),[rows,search]);
- useEffect(()=>{(async()=>{try{await initDatabase();setServerUrl(await getSetting("server_url"));setServerToken(await getSetting("server_token"));setUser({id:null,uuid:"local-device-session",username:"local",full_name:"Utilisateur",role:"ADMINISTRATEUR"});}catch(e){Alert.alert("Erreur",String(e.message||e));}finally{setReady(true)}})()},[]);
- async function refresh(){if(!user)return;setStats(await dashboardStats());if(CFG[active])setRows(await listRecords(active));else setRows([])}
- useEffect(()=>{if(user)refresh().catch(e=>Alert.alert("Erreur",String(e.message||e)))},[active,user]);
+ useEffect(()=>{(async()=>{try{await initDatabase();setServerUrl(await getSetting("server_url"));setServerToken(await getSetting("server_token"));}catch(e){setBootError("Initialisation SQLite impossible : "+String(e?.message||e));}finally{setUser({id:null,uuid:"local-device-session",username:"local",full_name:"Utilisateur",role:"ADMINISTRATEUR"});setReady(true)}})()},[]);
+ async function refresh(){if(!user)return;try{setStats(await dashboardStats());if(CFG[active])setRows(await listRecords(active));else setRows([]);}catch(e){setBootError("Base locale indisponible : "+String(e?.message||e));}}
+ useEffect(()=>{if(user)refresh()},[active,user]);
 
  function newRecord(){const f={};cfg.fields.forEach(([k,,t,,opts])=>f[k]=t==="select"?opts[0]:"");if(active==="work_orders")Object.assign(f,{status:"Demandée",priority:"Normale",type:"Corrective",requested_by:user.full_name});if(active==="equipment")Object.assign(f,{status:"En service",criticality:"Moyenne"});if(active==="users")Object.assign(f,{role:"TECHNICIEN",active:"1"});setEditing(null);setForm(f);setModal(true)}
  function editRecord(r){setEditing(r);setForm({...r,pin:""});setModal(true)}
@@ -43,6 +43,7 @@ export default function App(){
   <StatusBar backgroundColor={C.navy} barStyle="light-content"/>
   <View style={s.header}><View><Text style={s.brand}>prodgmao</Text><Text style={s.headerSub}>Mode local · Accès direct</Text></View><TouchableOpacity style={s.avatar} onPress={()=>Alert.alert("Mode local","Application ouverte directement, sans identifiant ni mot de passe.")}><Text style={s.avatarText}>{user.full_name.slice(0,1).toUpperCase()}</Text></TouchableOpacity></View>
   <ScrollView contentContainerStyle={s.content} keyboardShouldPersistTaps="handled">
+   {bootError? <View style={s.panel}><Text style={s.panelTitle}>Diagnostic de démarrage</Text><Text style={s.muted}>{bootError}</Text><Text style={s.smallNote}>L'interface reste ouverte. Ce message permet d'identifier l'erreur SQLite.</Text></View>:null}
    <Text style={s.eyebrow}>GESTION DE MAINTENANCE</Text><Text style={s.title}>{active==="home"?"Tableau de bord":active==="more"?"Paramètres & outils":active==="assistant"?"Assistant IA":cfg.title}</Text>
    {active==="home"?<>
     <View style={s.welcome}><Text style={s.welcomeTitle}>Bonjour {user.full_name}</Text><Text style={s.welcomeText}>Suivi du parc, des ordres de travail et de la maintenance.</Text><Text style={s.local}>● Base SQLite locale active · Mode hors connexion</Text></View>
