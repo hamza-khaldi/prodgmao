@@ -41,7 +41,7 @@ export default function App(){
  if(!ready)return <SafeAreaView style={s.center}><ActivityIndicator size="large" color={C.teal}/><Text style={s.muted}>Initialisation de prodgmao…</Text></SafeAreaView>;
  return <SafeAreaView style={s.safe}>
   <StatusBar backgroundColor={C.navy} barStyle="light-content"/>
-  <View style={s.header}><View><Text style={s.brand}>prodgmao</Text><Text style={s.headerSub}>{user.full_name} · {ROLES[user.role]||user.role}</Text></View><TouchableOpacity style={s.avatar} onPress={()=>Alert.alert("Session",user.username,[{text:"Fermer",style:"cancel"},{text:"Déconnexion",onPress:()=>setUser(null)}])}><Text style={s.avatarText}>{user.full_name.slice(0,1).toUpperCase()}</Text></TouchableOpacity></View>
+  <View style={s.header}><View><Text style={s.brand}>prodgmao</Text><Text style={s.headerSub}>{user.full_name} · {ROLES[user.role]||user.role}</Text></View><TouchableOpacity style={s.avatar} onPress={()=>Alert.alert("Mode local","Application ouverte directement, sans identifiant ni mot de passe.")}><Text style={s.avatarText}>{user.full_name.slice(0,1).toUpperCase()}</Text></TouchableOpacity></View>
   <ScrollView contentContainerStyle={s.content} keyboardShouldPersistTaps="handled">
    <Text style={s.eyebrow}>GESTION DE MAINTENANCE</Text><Text style={s.title}>{active==="home"?"Tableau de bord":active==="more"?"Paramètres & outils":active==="assistant"?"Assistant IA":cfg.title}</Text>
    {active==="home"?<>
