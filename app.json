@@ -17,7 +17,10 @@
       }
     },
     "extra": {
-      "appName": "prodgmao"
+      "appName": "prodgmao",
+      "eas": {
+        "projectId": "6ce31627-691d-4604-9755-bec314b9c6df"
+      }
     }
   }
 }
