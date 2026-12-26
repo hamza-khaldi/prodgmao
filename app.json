@@ -7,6 +7,12 @@
     "orientation": "portrait",
     "userInterfaceStyle": "light",
     "plugins": [
+      [
+        "expo-sqlite",
+        {
+          "useSQLCipher": false
+        }
+      ],
       "./plugins/withCleartextTraffic"
     ],
     "android": {
