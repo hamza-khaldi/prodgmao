@@ -32,6 +32,19 @@ jobs:
           test -f original-src/pnpm-lock.yaml
           echo "Original project extracted successfully"
 
+      - name: Add visible startup error screen
+        working-directory: original-src
+        run: |
+          python3 - <<'PY'
+          from pathlib import Path
+          p = Path("app/_layout.tsx")
+          s = p.read_text()
+          s = s.replace('import { Platform } from "react-native";', 'import { Platform, Pressable, Text, View } from "react-native";')
+          if "export function ErrorBoundary(" not in s:
+              s += '''\n\n// Temporary diagnostic boundary: display startup errors instead of a blank screen.\nexport function ErrorBoundary({ error, retry }: { error: Error; retry: () => void }) {\n  return (\n    <View style={{ flex: 1, padding: 24, justifyContent: "center", backgroundColor: "#fff" }}>\n      <Text style={{ fontSize: 22, fontWeight: "800", color: "#9b1c1c", marginBottom: 12 }}>Erreur au démarrage de PROD GMAO</Text>\n      <Text selectable style={{ fontSize: 13, color: "#222", marginBottom: 20 }}>{error?.message || String(error)}</Text>\n      <Text selectable style={{ fontSize: 11, color: "#555", marginBottom: 20 }}>{error?.stack || "Aucune pile technique disponible."}</Text>\n      <Pressable onPress={retry} style={{ padding: 14, borderRadius: 8, backgroundColor: "#143F34" }}>\n        <Text style={{ color: "#fff", textAlign: "center", fontWeight: "700" }}>Réessayer</Text>\n      </Pressable>\n    </View>\n  );\n}\n'''
+          p.write_text(s)
+          PY
+
       - name: Set up Node.js
         uses: actions/setup-node@v4
         with:
