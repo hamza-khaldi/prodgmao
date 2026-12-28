@@ -6,6 +6,7 @@ on:
     paths:
       - ".github/workflows/build-original-apk.yml"
       - "phosgmao.zip"
+      - "patch-prod.py"
   workflow_dispatch:
 
 permissions:
@@ -31,6 +32,12 @@ jobs:
           test -f original-src/package.json
           test -f original-src/pnpm-lock.yaml
           echo "Original project extracted successfully"
+
+      - name: Apply PROD GMAO equipment improvements
+        run: |
+          cp patch-prod.py original-src/patch-prod.py
+          cd original-src
+          python3 patch-prod.py
 
       - name: Add visible startup error screen
         working-directory: original-src
@@ -85,10 +92,10 @@ jobs:
           import re
           p = Path("app/build.gradle")
           s = p.read_text()
-          pattern = r"(release\\s*\\{)"
+          pattern = r"(release\s*\{)"
           if not re.search(pattern, s):
               raise SystemExit("Cannot find Android release build type")
-          s = re.sub(pattern, r"\\1\\n            signingConfig signingConfigs.debug", s, count=1)
+          s = re.sub(pattern, r"\1\n            signingConfig signingConfigs.debug", s, count=1)
           p.write_text(s)
           PY
 
