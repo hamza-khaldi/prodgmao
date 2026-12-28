@@ -39,6 +39,23 @@ jobs:
           cd original-src
           python3 patch-prod.py
 
+      - name: Add local plant architecture module
+        working-directory: original-src
+        run: |
+          cp ../architecture-screen.tsx app/architecture.tsx
+          python3 - <<'PY'
+          from pathlib import Path
+          p = Path("app/(tabs)/equipment.tsx")
+          s = p.read_text()
+          old = '<Button label="Ensembles & pièces" compact tone="outline" onPress={() => router.push("/assembly")} />'
+          new = old + '<Button label="Architecture usine" compact tone="outline" onPress={() => router.push("/architecture")} />'
+          if "router.push(\"/architecture\")" not in s:
+              if old not in s:
+                  raise SystemExit("Equipment navigation anchor not found")
+              s = s.replace(old, new, 1)
+          p.write_text(s)
+          PY
+
       - name: Add visible startup error screen
         working-directory: original-src
         run: |
