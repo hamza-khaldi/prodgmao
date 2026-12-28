@@ -77,17 +77,32 @@ jobs:
         working-directory: original-src
         run: pnpm exec expo prebuild --platform android --clean --no-install
 
-      - name: Build debug APK
+      - name: Configure standalone release signing
+        working-directory: original-src/android
+        run: |
+          python3 - <<'PY'
+          from pathlib import Path
+          p = Path("app/build.gradle")
+          s = p.read_text()
+          marker = "buildTypes {"
+          if marker not in s:
+              raise SystemExit("Cannot find Android buildTypes block")
+          if "signingConfig signingConfigs.debug" not in s[s.index(marker):]:
+              s = s.replace(marker, marker + "\\n        release {\\n            signingConfig signingConfigs.debug\\n        }", 1)
+          p.write_text(s)
+          PY
+
+      - name: Build standalone release APK
         working-directory: original-src/android
         run: |
           chmod +x gradlew
-          ./gradlew --no-daemon --stacktrace :app:assembleDebug
+          ./gradlew --no-daemon --stacktrace :app:assembleRelease
 
       - name: Prepare APK
         working-directory: original-src
         run: |
           mkdir -p dist
-          cp android/app/build/outputs/apk/debug/app-debug.apk dist/prodgmao.apk
+          cp android/app/build/outputs/apk/release/app-release.apk dist/prodgmao.apk
           ls -lh dist/prodgmao.apk
 
       - name: Upload APK
