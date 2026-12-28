@@ -42,7 +42,7 @@ jobs:
       - name: Add local plant architecture module
         working-directory: original-src
         run: |
-          cp ../architecture-screen.tsx app/architecture.tsx
+          cp ../architecture-screen.tsx "app/(tabs)/architecture.tsx"
           python3 - <<'PY'
           from pathlib import Path
           p = Path("app/(tabs)/equipment.tsx")
