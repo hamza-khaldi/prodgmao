@@ -1,0 +1,49 @@
+import React, { useEffect, useMemo, useState } from "react";
+import { Text, View } from "react-native";
+import AsyncStorage from "@react-native-async-storage/async-storage";
+import { useRouter } from "expo-router";
+import { useGmao } from "@/lib/gmao-store";
+import { Button, C, ComboField, EmptyState, Field, FormModal, Page, Panel, Picker, SectionTitle } from "@/components/gmao-ui";
+
+const KEY = "prodgmao.plant-architecture.v1";
+type Block = { id:string; name:string; kind:"Commun"|"Chaîne"|"Atelier"; chain:string; equipmentIds:string[] };
+type Link = { id:string; from:string; to:string; mode:"Série"|"Parallèle" };
+type Stop = { id:string; assetId:string; start:string; end:string; category:"Endogène"|"Exogène"|"Maintenance programmée"|"Induite"|"Forcée"; cause:string; detail:string };
+type Version = { id:string; date:string; blocks:Block[]; links:Link[] };
+type Data = { blocks:Block[]; links:Link[]; stops:Stop[]; versions:Version[] };
+const empty:Data={blocks:[],links:[],stops:[],versions:[]};
+const id=()=>Date.now().toString(36)+Math.random().toString(36).slice(2,7);
+const duration=(a:string,b:string)=>{const x=Date.parse(a),y=Date.parse(b);return Number.isFinite(x)&&Number.isFinite(y)&&y>x?(y-x)/3600000:0};
+
+export default function ArchitectureScreen(){
+ const router=useRouter(); const {equipment}=useGmao();
+ const [data,setData]=useState<Data>(empty); const [ready,setReady]=useState(false);
+ const [bm,setBm]=useState(false); const [lm,setLm]=useState(false); const [sm,setSm]=useState(false);
+ const [name,setName]=useState(""); const [kind,setKind]=useState<Block["kind"]>("Chaîne"); const [chain,setChain]=useState("A");
+ const [from,setFrom]=useState(""); const [to,setTo]=useState(""); const [mode,setMode]=useState<Link["mode"]>("Série");
+ const [asset,setAsset]=useState("plant"); const [start,setStart]=useState(""); const [end,setEnd]=useState("");
+ const [category,setCategory]=useState<Stop["category"]>("Endogène"); const [cause,setCause]=useState(""); const [detail,setDetail]=useState("");
+ useEffect(()=>{AsyncStorage.getItem(KEY).then(raw=>{if(raw){try{setData(JSON.parse(raw) as Data)}catch{setData(empty)}}setReady(true)}).catch(()=>setReady(true))},[]);
+ useEffect(()=>{if(ready)AsyncStorage.setItem(KEY,JSON.stringify(data)).catch(()=>undefined)},[data,ready]);
+ const blocks=data.blocks.map(b=>({value:b.id,label:b.name}));
+ const assets=equipment.map(e=>({value:e.id,label:e.name+(e.code?" · "+e.code:"")}));
+ const addBlock=()=>{if(!name.trim())return;setData(d=>({...d,blocks:[...d.blocks,{id:id(),name:name.trim(),kind,chain:kind==="Commun"?"Commun":chain,equipmentIds:[]}]}));setName("");setBm(false)};
+ const addLink=()=>{if(!from||!to||from===to||data.links.some(l=>l.from===from&&l.to===to))return;setData(d=>({...d,links:[...d.links,{id:id(),from,to,mode}]}));setLm(false)};
+ const addStop=()=>{if(!start||!end||!cause.trim()||!duration(start,end))return;setData(d=>({...d,stops:[{id:id(),assetId:asset,start,end,category,cause:cause.trim(),detail:detail.trim()},...d.stops]}));setSm(false);setCause("");setDetail("")};
+ const assign=(bid:string,eid:string)=>setData(d=>({...d,blocks:d.blocks.map(b=>b.id===bid&&!b.equipmentIds.includes(eid)?{...b,equipmentIds:[...b.equipmentIds,eid]}:b)}));
+ const snapshot=()=>setData(d=>({...d,versions:[{id:id(),date:new Date().toISOString(),blocks:d.blocks,links:d.links},...d.versions]}));
+ const endo=data.stops.filter(s=>s.category==="Endogène"); const repair=endo.reduce((n,s)=>n+duration(s.start,s.end),0);
+ const label=(bid:string)=>data.blocks.find(b=>b.id===bid)?.name??"Bloc supprimé";
+ if(!ready)return <Page title="Architecture usine" subtitle="Chargement des données locales…"/>;
+ return <Page title="Architecture usine" subtitle="Schéma fonctionnel et arrêts — stockage local" right={<Button compact tone="outline" label="‹ Retour" onPress={()=>router.back()}/>}>
+ <Panel><Text style={{fontSize:16,fontWeight:"800",color:C.deep}}>Structure de l’installation</Text><Text style={{fontSize:12,color:C.muted}}>Blocs communs, chaînes parallèles ou ateliers. Le nombre de blocs et de chaînes n’est pas limité par le formulaire.</Text><View style={{flexDirection:"row",gap:8,flexWrap:"wrap"}}><Button compact label="＋ Bloc" onPress={()=>setBm(true)}/><Button compact tone="outline" label="Relier des blocs" onPress={()=>{setFrom(data.blocks[0]?.id??"");setTo(data.blocks[1]?.id??"");setLm(true)}}/><Button compact tone="outline" label="Sauvegarder version" onPress={snapshot}/></View></Panel>
+ {data.blocks.length===0?<EmptyState title="Aucun bloc défini" detail="Créez d’abord l’alimentation commune, puis les chaînes de traitement."/>:data.blocks.map(b=><Panel key={b.id}><View style={{flexDirection:"row",justifyContent:"space-between",alignItems:"center"}}><View style={{flex:1}}><Text style={{fontSize:16,fontWeight:"800",color:C.deep}}>{b.name}</Text><Text style={{fontSize:12,color:C.muted}}>{b.kind} · {b.chain}</Text></View><Text onPress={()=>setData(d=>({...d,blocks:d.blocks.filter(x=>x.id!==b.id),links:d.links.filter(x=>x.from!==b.id&&x.to!==b.id)}))} style={{color:C.red,fontWeight:"700"}}>Supprimer</Text></View>{b.equipmentIds.map(eid=><Text key={eid} style={{color:C.muted,fontSize:12}}>• {equipment.find(e=>e.id===eid)?.name??"Équipement supprimé"}</Text>)}<ComboField label="Affecter un équipement du parc" value="" onChangeText={v=>{const e=equipment.find(x=>(x.name+(x.code?" · "+x.code:""))===v);if(e)assign(b.id,e.id)}} options={equipment.filter(e=>!b.equipmentIds.includes(e.id)).map(e=>e.name+(e.code?" · "+e.code:""))} placeholder="Rechercher un équipement"/></Panel>)}
+ {data.links.length>0?<Panel><SectionTitle title="Liaisons de procédé"/>{data.links.map(l=><View key={l.id} style={{flexDirection:"row",justifyContent:"space-between"}}><Text style={{color:C.deep,fontSize:12,flex:1}}>{label(l.from)} → {label(l.to)} ({l.mode})</Text><Text onPress={()=>setData(d=>({...d,links:d.links.filter(x=>x.id!==l.id)}))} style={{color:C.red}}>Retirer</Text></View>)}</Panel>:null}
+ <Panel><SectionTitle title="Journal des arrêts" caption="Saisie des arrêts réels, classés par origine"/><Button compact label="＋ Enregistrer un arrêt" onPress={()=>{const now=new Date();setEnd(now.toISOString().slice(0,16));setStart(new Date(now.getTime()-3600000).toISOString().slice(0,16));setSm(true)}}/>{data.stops.length===0?<EmptyState title="Aucun arrêt saisi" detail="Les arrêts induits sont distingués des pannes propres afin d’éviter le double comptage."/>:data.stops.map(s=><View key={s.id} style={{borderTopWidth:1,borderTopColor:C.line,paddingTop:8,gap:3}}><Text style={{color:C.deep,fontWeight:"700",fontSize:13}}>{s.category} · {s.cause}</Text><Text style={{color:C.muted,fontSize:11}}>{s.start.replace("T"," ")} → {s.end.replace("T"," ")} · {duration(s.start,s.end).toFixed(2)} h · {equipment.find(e=>e.id===s.assetId)?.name??"Usine entière"}</Text>{s.detail?<Text style={{color:C.muted,fontSize:12}}>{s.detail}</Text>:null}</View>)}</Panel>
+ <Panel><SectionTitle title="Fiabilité — données enregistrées"/><View style={{flexDirection:"row",gap:8}}><View style={{flex:1}}><Text style={{fontSize:11,color:C.muted}}>Pannes endogènes</Text><Text style={{fontSize:22,fontWeight:"800",color:C.deep}}>{endo.length}</Text></View><View style={{flex:1}}><Text style={{fontSize:11,color:C.muted}}>Temps de réparation</Text><Text style={{fontSize:22,fontWeight:"800",color:C.deep}}>{repair.toFixed(1)} h</Text></View><View style={{flex:1}}><Text style={{fontSize:11,color:C.muted}}>MTTR</Text><Text style={{fontSize:22,fontWeight:"800",color:C.deep}}>{endo.length?(repair/endo.length).toFixed(1):"—"} h</Text></View></View><Text style={{fontSize:11,color:C.muted}}>MTBF, disponibilité et TRS ne sont pas calculés sans heures de marche, période de référence, capacité nominale et qualité de production.</Text></Panel>
+ {data.versions.length>0?<Panel><SectionTitle title="Historique des versions"/>{data.versions.map(v=><Text key={v.id} style={{fontSize:12,color:C.muted}}>{new Date(v.date).toLocaleString("fr-FR")} · {v.blocks.length} blocs · {v.links.length} liaisons</Text>)}</Panel>:null}
+ <FormModal visible={bm} title="Créer un bloc" onClose={()=>setBm(false)} onSave={addBlock}><Field label="Nom du bloc" value={name} onChangeText={setName} placeholder="Alimentation commune…"/><Picker label="Nature" value={kind} onChange={setKind} options={[{value:"Commun",label:"Commun"},{value:"Chaîne",label:"Chaîne"},{value:"Atelier",label:"Atelier"}]}/>{kind!=="Commun"?<ComboField label="Chaîne" value={chain} onChangeText={setChain} options={["A","B","C","D","E"]}/>:null}</FormModal>
+ <FormModal visible={lm} title="Liaison entre blocs" onClose={()=>setLm(false)} onSave={addLink}><Picker label="Amont" value={from} onChange={setFrom} options={blocks}/><Picker label="Aval" value={to} onChange={setTo} options={blocks}/><Picker label="Relation" value={mode} onChange={setMode} options={[{value:"Série",label:"En série"},{value:"Parallèle",label:"En parallèle"}]}/></FormModal>
+ <FormModal visible={sm} title="Déclarer un arrêt" onClose={()=>setSm(false)} onSave={addStop}><Picker label="Périmètre" value={asset} onChange={setAsset} options={[{value:"plant",label:"Usine entière"},...assets]}/><Field label="Début (AAAA-MM-JJTHH:mm)" value={start} onChangeText={setStart}/><Field label="Fin (AAAA-MM-JJTHH:mm)" value={end} onChangeText={setEnd}/><Picker label="Classification" value={category} onChange={setCategory} options={[{value:"Endogène",label:"Endogène"},{value:"Exogène",label:"Exogène"},{value:"Maintenance programmée",label:"Maintenance programmée"},{value:"Induite",label:"Induite"},{value:"Forcée",label:"Forcée"}]}/><Field label="Cause" value={cause} onChangeText={setCause} placeholder="Cause réelle de l’arrêt"/><Field label="Description / action" value={detail} onChangeText={setDetail} multiline/></FormModal>
+ </Page>;
+}
