@@ -82,13 +82,13 @@ jobs:
         run: |
           python3 - <<'PY'
           from pathlib import Path
+          import re
           p = Path("app/build.gradle")
           s = p.read_text()
-          marker = "buildTypes {"
-          if marker not in s:
-              raise SystemExit("Cannot find Android buildTypes block")
-          if "signingConfig signingConfigs.debug" not in s[s.index(marker):]:
-              s = s.replace(marker, marker + "\\n        release {\\n            signingConfig signingConfigs.debug\\n        }", 1)
+          pattern = r"(release\\s*\\{)"
+          if not re.search(pattern, s):
+              raise SystemExit("Cannot find Android release build type")
+          s = re.sub(pattern, r"\\1\\n            signingConfig signingConfigs.debug", s, count=1)
           p.write_text(s)
           PY
 
