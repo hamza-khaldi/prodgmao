@@ -42,12 +42,12 @@ jobs:
           python3 - <<'PY'
           from pathlib import Path
           for path in sorted(Path("app/(tabs)").glob("*")):
-              print("\\n===== ROUTE:", path, "=====")
+              print("\n===== ROUTE:", path, "=====")
               if path.is_file() and path.suffix in (".tsx", ".ts"):
                   print(path.read_text()[:18000])
           for path in [Path("app/gmao.tsx"), Path("app/(tabs)/gmao.tsx"), Path("app/(tabs)/maintenance.tsx"), Path("app/(tabs)/index.tsx")]:
               if path.exists():
-                  print("\\n===== GMAO CANDIDATE:", path, "=====")
+                  print("\n===== GMAO CANDIDATE:", path, "=====")
                   print(path.read_text()[:26000])
           PY
 
@@ -79,10 +79,10 @@ jobs:
           p = Path('app/(tabs)/equipment.tsx')
           s = p.read_text()
           if 'EquipmentAvailability' not in s:
-              s = s.replace('import React, { useMemo, useState } from "react";', 'import React, { useMemo, useState } from "react";\\nimport EquipmentAvailability from "@/components/equipment-availability";', 1)
+              s = s.replace('import React, { useMemo, useState } from "react";', 'import React, { useMemo, useState } from "react";\nimport EquipmentAvailability from "@/components/equipment-availability";', 1)
               marker = '        <View style={{ flexDirection: "row", justifyContent: "space-between", alignItems: "center" }}><Text style={{ color: C.muted, fontSize: 12 }}>Zone :'
               if marker not in s: raise SystemExit('Cannot locate equipment details row')
-              s = s.replace(marker, '        <EquipmentAvailability equipmentId={item.id} />\\n' + marker, 1)
+              s = s.replace(marker, '        <EquipmentAvailability equipmentId={item.id} />\n' + marker, 1)
           p.write_text(s)
           p = Path('app/(tabs)/maintenance.tsx')
           s = p.read_text()
