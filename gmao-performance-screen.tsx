@@ -34,8 +34,8 @@ export default function GmaoPerformanceScreen(){
  };
  const all=calc(()=>true);
  const blockForEquipment=(id:string)=>blocks.filter(b=>(b.equipmentIds??[]).includes(id)||equipment.find(e=>e.id===id&&norm(e.area||"")===norm(b.name))).map(b=>b.id);
- const blockMetrics=blocks.map(b=>({block:b,metrics:calc(o=>o.equipmentId==="block:"+b.id||blockForEquipment(o.equipmentId).includes(b.id))}));
- const equipmentMetrics=equipment.map(e=>({equipment:e,metrics:calc(o=>o.equipmentId===e.id||o.equipmentId.startsWith("block:")&&blockForEquipment(e.id).includes(o.equipmentId.slice(6)))}));
+ const blockMetrics=blocks.map(b=>({block:b,metrics:calc(o=>o.equipmentId==="plant"||o.equipmentId==="block:"+b.id||blockForEquipment(o.equipmentId).includes(b.id))}));
+ const equipmentMetrics=equipment.map(e=>({equipment:e,metrics:calc(o=>o.equipmentId==="plant"||o.equipmentId===e.id||o.equipmentId.startsWith("block:")&&blockForEquipment(e.id).includes(o.equipmentId.slice(6)))}));
  const renderStats=(m:ReturnType<typeof calc>)=><View style={{flexDirection:"row",gap:7,flexWrap:"wrap"}}>
   <Stat label="H. endogènes" value={m.endo.toFixed(1)} unit="h"/>
   <Stat label="H. exogènes" value={m.exo.toFixed(1)} unit="h"/>
