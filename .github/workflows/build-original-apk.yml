@@ -74,6 +74,12 @@ jobs:
           p.write_text(s)
           p = Path('app/(tabs)/equipment.tsx')
           s = p.read_text().replace('<Button label="Architecture usine" compact tone="outline" onPress={() => router.push("/architecture" as any)} />', '')
+          if 'plantBlockNames' not in s:
+              s = s.replace('import React, { useMemo, useState } from "react";', 'import React, { useEffect, useMemo, useState } from "react";\\nimport AsyncStorage from "@react-native-async-storage/async-storage";', 1)
+              s = s.replace('  const [search, setSearch] = useState("");', '  const [search, setSearch] = useState("");\\n  const [plantBlockNames, setPlantBlockNames] = useState<string[]>([]);\\n  useEffect(() => { AsyncStorage.getItem("prodgmao.plant-architecture.v2").then(raw => { if (raw) { try { const parsed = JSON.parse(raw); setPlantBlockNames(Array.isArray(parsed.blocks) ? parsed.blocks.map((b:any) => String(b.name || "")).filter(Boolean) : []); } catch {} } }).catch(() => undefined); }, []);', 1)
+              s = s.replace('...equipment.map((item) => item.area).filter(Boolean)', '...equipment.map((item) => item.area).filter(Boolean), ...plantBlockNames', 1)
+              s = s.replace('label="Zone / chaîne"', 'label="Zone / bloc"', 1)
+              s = s.replace('placeholder="Choisir une zone ou en saisir une"', 'placeholder="Choisir un bloc existant ou saisir une zone"', 1)
           p.write_text(s)
           p = Path('app/(tabs)/maintenance.tsx')
           s = p.read_text()
