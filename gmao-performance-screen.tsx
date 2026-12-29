@@ -39,11 +39,11 @@ export default function GmaoPerformanceScreen(){
   const endo=rows.filter(o=>stopKind(o)==="Endogène").reduce((n,o)=>n+h(o.downtimeHours),0)+localStops.filter(st=>st.kind==="Endogène").reduce((n,st)=>n+h(st.hours),0);
   const exo=rows.filter(o=>stopKind(o)==="Exogène").reduce((n,o)=>n+h(o.downtimeHours),0)+localStops.filter(st=>st.kind==="Exogène").reduce((n,st)=>n+h(st.hours),0);
   const failures=rows.filter(o=>o.type==="Corrective");
-  const downtime=endo+exo;
+  const planned=localStops.filter(st=>st.kind==="Maintenance programmée").reduce((n,st)=>n+h(st.hours),0);\n  const downtime=endo+exo;
   const available=Math.max(0,base-endo),run=Math.max(0,base-endo-exo);
   const count=failures.length;
   const failureTypes=[...new Set(failures.map(o=>(o.failureType||"Non classée").trim()).filter(Boolean))].map(type=>({type,count:failures.filter(o=>(o.failureType||"Non classée").trim()===type).length}));
-  return {endo,exo,available,run,availability:pct(available,base),utilization:pct(run,available),absolute:pct(run,base),count,mtbo:count?base/count:null,mtbf:count?run/count:null,mttr:count?failures.reduce((n,o)=>n+h(o.downtimeHours),0)/count:null,downtime,failureTypes};
+  return {endo,exo,planned,available,run,availability:pct(available,base),utilization:pct(run,available),absolute:pct(run,base),count,mtbo:count?base/count:null,mtbf:count?run/count:null,mttr:count?failures.reduce((n,o)=>n+h(o.downtimeHours),0)/count:null,downtime,failureTypes};
  };
  const blockRows=blocks.map(block=>({block,metrics:calc(o=>o.equipmentId==="plant"||o.equipmentId==="block:"+block.id||blockForEquipment(o.equipmentId).includes(block.id),"block:"+block.id)}));
  const equipmentRows=equipment.map(item=>({item,metrics:calc(o=>o.equipmentId==="plant"||o.equipmentId===item.id||o.equipmentId.startsWith("block:")&&blockForEquipment(item.id).includes(o.equipmentId.slice(6)),item.id)}));
@@ -70,7 +70,7 @@ export default function GmaoPerformanceScreen(){
   const weights=items.map(m=>m.mtbf&&m.mtbf>0?1/m.mtbf:0),weightSum=weights.reduce((a,b)=>a+b,0);
   const mttr=weightSum>0?items.reduce((n,m,i)=>n+(m.mttr??0)*weights[i],0)/weightSum:null;
   const count=mtbo&&mtbo>0?base/mtbo:0;
-  return {endo:Math.max(0,base-available),exo:Math.max(0,available-run),available,run,availability,utilization:pct(run,available),absolute,count,mtbo,mtbf,mttr,downtime:Math.max(0,base-run),failureTypes:items.flatMap(m=>m.failureTypes)};
+  return {endo:Math.max(0,base-available),exo:Math.max(0,available-run),planned:items.reduce((n,m)=>n+(m.planned||0),0),available,run,availability,utilization:pct(run,available),absolute,count,mtbo,mtbf,mttr,downtime:Math.max(0,base-run),failureTypes:items.flatMap(m=>m.failureTypes)};
  };
  const parallelGroups: string[][]=[];
  const parallelEdges=links.filter(l=>l.mode==="Parallèle");
@@ -89,7 +89,7 @@ export default function GmaoPerformanceScreen(){
  for(const row of blockRows)if(!consumed.has(row.block.id))systemParts.push(row.metrics);
  const plant=systemParts.length?combine(systemParts,"Série"):calc(()=>true);
  const sortMetric=(a:ReturnType<typeof calc>,b:ReturnType<typeof calc>,key:string)=>{const av=key==="breakdowns"?a.count:key==="downtime"?a.downtime:key==="availability"?a.availability??-1:key==="mtbo"?a.mtbo??-1:key==="mtbf"?a.mtbf??-1:key==="mttr"?a.mttr??-1:a.absolute??-1;const bv=key==="breakdowns"?b.count:key==="downtime"?b.downtime:key==="availability"?b.availability??-1:key==="mtbo"?b.mtbo??-1:key==="mtbf"?b.mtbf??-1:key==="mttr"?b.mttr??-1:b.absolute??-1;return key==="breakdowns"||key==="downtime"||key==="mttr"?bv-av:av-bv};
- const sortMetric=(a:ReturnType<typeof calc>,b:ReturnType<typeof calc>,key:string)=>{const av=key==="breakdowns"?a.count:key==="downtime"?a.downtime:key==="availability"?a.availability??-1:key==="mtbo"?a.mtbo??-1:key==="mtbf"?a.mtbf??-1:key==="mttr"?a.mttr??-1:a.absolute??-1;const bv=key==="breakdowns"?b.count:key==="downtime"?b.downtime:key==="availability"?b.availability??-1:key==="mtbo"?b.mtbo??-1:key==="mtbf"?b.mtbf??-1:key==="mttr"?b.mttr??-1:b.absolute??-1;return key==="breakdowns"||key==="downtime"||key==="mttr"?bv-av:av-bv};
+
  const stat=(label:string,value:string,unit?:string)=><View style={{width:"48%",minWidth:128}}><Stat label={label} value={value} unit={unit}/></View>;
  const stats=(m:ReturnType<typeof calc>)=><View style={{flexDirection:"row",flexWrap:"wrap",justifyContent:"space-between",rowGap:9,columnGap:6}}>
   {stat("Nombre de pannes",String(m.count))}
@@ -97,7 +97,7 @@ export default function GmaoPerformanceScreen(){
   {stat("MTBF",fmt(m.mtbf),"h")}
   {stat("MTTR",fmt(m.mttr),"h")}
   {stat("Arrêts endogènes",m.endo.toFixed(1),"h")}
-  {stat("Arrêts exogènes",m.exo.toFixed(1),"h")}
+  {stat("Arrêts exogènes",m.exo.toFixed(1),"h")}\n  {stat("Maintenance programmée",(m.planned||0).toFixed(1),"h")}
   {stat("Heures de marche",m.run.toFixed(1),"h")}
   {stat("Heures disponibles",m.available.toFixed(1),"h")}
   {stat("Disponibilité",fmt(m.availability),"%")}
