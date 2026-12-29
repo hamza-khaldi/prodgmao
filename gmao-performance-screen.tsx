@@ -5,7 +5,8 @@ import { useGmao } from "@/lib/gmao-store";
 import { C, Field, Panel, Picker, SectionTitle, Stat } from "@/components/gmao-ui";
 
 type Block={id:string;name:string;kind?:string;equipmentIds?:string[]};
-type Link={id:string;from:string;to:string;mode:"Série"|"Parallèle"};\ntype StopRecord={id:string;targetId:string;kind:"Endogène"|"Exogène"|"Maintenance programmée";date:string;hours:number;reason:string};
+type Link={id:string;from:string;to:string;mode:"Série"|"Parallèle"};
+type StopRecord={id:string;targetId:string;kind:"Endogène"|"Exogène"|"Maintenance programmée";date:string;hours:number;reason:string};
 const ARCH_KEY="prodgmao.plant-architecture.v2";
 const months=[{value:"01",label:"Janvier"},{value:"02",label:"Février"},{value:"03",label:"Mars"},{value:"04",label:"Avril"},{value:"05",label:"Mai"},{value:"06",label:"Juin"},{value:"07",label:"Juillet"},{value:"08",label:"Août"},{value:"09",label:"Septembre"},{value:"10",label:"Octobre"},{value:"11",label:"Novembre"},{value:"12",label:"Décembre"}];
 const norm=(s:string)=>s.normalize("NFD").replace(/[\u0300-\u036f]/g,"").trim().replace(/\s+/g," ").toLocaleLowerCase("fr-FR");
@@ -15,7 +16,9 @@ const fmt=(v:number|null)=>v===null?"—":v.toFixed(1);
 export default function GmaoPerformanceScreen(){
  const {equipment,production,workOrders}=useGmao();
  const [blocks,setBlocks]=useState<Block[]>([]);
- const [links,setLinks]=useState<Link[]>([]);\n const [stops,setStops]=useState<StopRecord[]>([]);\n const [sort,setSort]=useState("breakdowns");
+ const [links,setLinks]=useState<Link[]>([]);
+ const [stops,setStops]=useState<StopRecord[]>([]);
+ const [sort,setSort]=useState("breakdowns");
  const [period,setPeriod]=useState<"month"|"year">("month");
  const [date,setDate]=useState(new Date().toISOString().slice(0,7));
  useEffect(()=>{let live=true;Promise.all([AsyncStorage.getItem(ARCH_KEY),AsyncStorage.getItem("prodgmao.gmao-stops.v1")]).then(([raw,stopRaw])=>{if(!live)return;if(raw){try{const parsed=JSON.parse(raw);setBlocks(Array.isArray(parsed.blocks)?parsed.blocks:[]);setLinks(Array.isArray(parsed.links)?parsed.links:[])}catch{}}if(stopRaw){try{const parsed=JSON.parse(stopRaw);setStops(Array.isArray(parsed.stops)?parsed.stops:[])}catch{}}}).catch(()=>undefined);return()=>{live=false}},[]);
@@ -24,14 +27,17 @@ export default function GmaoPerformanceScreen(){
  const to=period==="year"?year+"-12-31":year+"-"+month+"-31";
  const inPeriod=(d:string)=>!!d&&d>=from&&d<=to;
  const orders=workOrders.filter(o=>inPeriod(o.failureDate||o.plannedDate||o.createdAt));
- const periodStops=stops.filter(s=>inPeriod(s.date));\n const days=new Set([...production.filter(p=>inPeriod(p.date)).map(p=>p.date),...orders.filter(o=>h(o.downtimeHours)>0).map(o=>(o.failureDate||o.plannedDate||o.createdAt).slice(0,10)),...periodStops.map(s=>s.date)]).size;
+ const periodStops=stops.filter(s=>inPeriod(s.date));
+ const days=new Set([...production.filter(p=>inPeriod(p.date)).map(p=>p.date),...orders.filter(o=>h(o.downtimeHours)>0).map(o=>(o.failureDate||o.plannedDate||o.createdAt).slice(0,10)),...periodStops.map(s=>s.date)]).size;
  const base=days*24;
  const stopKind=(o:any)=>o.stopKind==="Exogène"?"Exogène":o.stopKind==="Endogène"?"Endogène":o.type==="Corrective"?"Endogène":null;
  const blockForEquipment=(id:string)=>blocks.filter(b=>(b.equipmentIds??[]).includes(id)||equipment.some(e=>e.id===id&&norm(e.area||"")===norm(b.name))).map(b=>b.id);
- const calc=(matches:(o:any)=>boolean)=>{
+ const calc=(matches:(o:any)=>boolean,targetId="plant")=>{
   const rows=orders.filter(o=>matches(o));
-  const endo=rows.filter(o=>stopKind(o)==="Endogène").reduce((n,o)=>n+h(o.downtimeHours),0);
-  const exo=rows.filter(o=>stopKind(o)==="Exogène").reduce((n,o)=>n+h(o.downtimeHours),0);
+  const stopMatches=(st:StopRecord)=>targetId==="plant"||st.targetId===targetId||(targetId.startsWith("block:")&&st.targetId!=="plant"&&equipment.some(e=>e.id===st.targetId&&norm(e.area||"")===norm(blocks.find(b=>b.id===targetId.slice(6))?.name||"")));
+  const localStops=periodStops.filter(stopMatches);
+  const endo=rows.filter(o=>stopKind(o)==="Endogène").reduce((n,o)=>n+h(o.downtimeHours),0)+localStops.filter(st=>st.kind==="Endogène").reduce((n,st)=>n+h(st.hours),0);
+  const exo=rows.filter(o=>stopKind(o)==="Exogène").reduce((n,o)=>n+h(o.downtimeHours),0)+localStops.filter(st=>st.kind==="Exogène").reduce((n,st)=>n+h(st.hours),0);
   const failures=rows.filter(o=>o.type==="Corrective");
   const downtime=endo+exo;
   const available=Math.max(0,base-endo),run=Math.max(0,base-endo-exo);
@@ -82,7 +88,8 @@ export default function GmaoPerformanceScreen(){
  for(const group of parallelGroups){const rows=blockRows.filter(x=>group.includes(x.block.id));if(rows.length>1){rows.forEach(x=>consumed.add(x.block.id));systemParts.push(combine(rows.map(x=>x.metrics),"Parallèle"))}}
  for(const row of blockRows)if(!consumed.has(row.block.id))systemParts.push(row.metrics);
  const plant=systemParts.length?combine(systemParts,"Série"):calc(()=>true);
- const sortMetric=(a:ReturnType<typeof calc>,b:ReturnType<typeof calc>,key:string)=>{const av=key==="breakdowns"?a.count:key==="downtime"?a.downtime:key==="availability"?a.availability??-1:key==="mtbo"?a.mtbo??-1:key==="mtbf"?a.mtbf??-1:key==="mttr"?a.mttr??-1:a.absolute??-1;const bv=key==="breakdowns"?b.count:key==="downtime"?b.downtime:key==="availability"?b.availability??-1:key==="mtbo"?b.mtbo??-1:key==="mtbf"?b.mtbf??-1:key==="mttr"?b.mttr??-1:b.absolute??-1;return key==="breakdowns"||key==="downtime"||key==="mttr"?bv-av:av-bv};\n const stat=(label:string,value:string,unit?:string)=><View style={{width:"48%",minWidth:128}}><Stat label={label} value={value} unit={unit}/></View>;
+ const sortMetric=(a:ReturnType<typeof calc>,b:ReturnType<typeof calc>,key:string)=>{const av=key==="breakdowns"?a.count:key==="downtime"?a.downtime:key==="availability"?a.availability??-1:key==="mtbo"?a.mtbo??-1:key==="mtbf"?a.mtbf??-1:key==="mttr"?a.mttr??-1:a.absolute??-1;const bv=key==="breakdowns"?b.count:key==="downtime"?b.downtime:key==="availability"?b.availability??-1:key==="mtbo"?b.mtbo??-1:key==="mtbf"?b.mtbf??-1:key==="mttr"?b.mttr??-1:b.absolute??-1;return key==="breakdowns"||key==="downtime"||key==="mttr"?bv-av:av-bv};
+ const stat=(label:string,value:string,unit?:string)=><View style={{width:"48%",minWidth:128}}><Stat label={label} value={value} unit={unit}/></View>;
  const stats=(m:ReturnType<typeof calc>)=><View style={{flexDirection:"row",flexWrap:"wrap",justifyContent:"space-between",rowGap:9,columnGap:6}}>
   {stat("Nombre de pannes",String(m.count))}
   {stat("MTBO",fmt(m.mtbo),"h")}
@@ -99,7 +106,8 @@ export default function GmaoPerformanceScreen(){
  const scopeCard=(title:string,subtitle:string,m:ReturnType<typeof calc>,key:string)=><Panel key={key}><SectionTitle title={title} caption={subtitle}/>{stats(m)}{m.failureTypes.length?<View style={{marginTop:10,gap:5}}><Text style={{color:C.deep,fontWeight:"700",fontSize:12}}>Détail par type de panne</Text>{m.failureTypes.map(f=><Text key={f.type} style={{color:C.muted,fontSize:12}}>{f.type} : {f.count} panne(s)</Text>)}</View>:<Text style={{color:C.muted,fontSize:11,marginTop:8}}>Aucune panne corrective sur cette période.</Text>}</Panel>;
  return <View style={{gap:12}}>
   <SectionTitle title="Fiabilité, disponibilité et utilisation" caption="Indicateurs calculés à partir des OT, du journal des arrêts et des jours saisis. Les arrêts de maintenance programmée restent suivis séparément."/>
-  <Picker value={period} onChange={setPeriod} options={[{value:"month",label:"Mensuel"},{value:"year",label:"Annuel"}]}/>\n  <Picker label="Classer par" value={sort} onChange={setSort} options={[{value:"breakdowns",label:"Nombre de pannes · décroissant"},{value:"downtime",label:"Heures d’arrêt · décroissant"},{value:"availability",label:"Disponibilité · croissant"},{value:"mtbo",label:"MTBO · croissant"},{value:"mtbf",label:"MTBF · croissant"},{value:"mttr",label:"MTTR · décroissant"},{value:"utilization",label:"Utilisation absolue · croissant"}]}/>
+  <Picker value={period} onChange={setPeriod} options={[{value:"month",label:"Mensuel"},{value:"year",label:"Annuel"}]}/>
+  <Picker label="Classer par" value={sort} onChange={setSort} options={[{value:"breakdowns",label:"Nombre de pannes · décroissant"},{value:"downtime",label:"Heures d’arrêt · décroissant"},{value:"availability",label:"Disponibilité · croissant"},{value:"mtbo",label:"MTBO · croissant"},{value:"mtbf",label:"MTBF · croissant"},{value:"mttr",label:"MTTR · décroissant"},{value:"utilization",label:"Utilisation absolue · croissant"}]}/>
   <Field label="Année" value={year} onChangeText={v=>{if(/^\d{4}$/.test(v))setDate(v+"-"+month)}} keyboardType="numeric" placeholder="AAAA"/>
   {period==="month"?<Picker label="Mois" value={month} onChange={v=>setDate(year+"-"+v)} options={months}/>:null}
   {scopeCard("Usine entière",days+" jour(s) saisi(s) · Base "+base.toFixed(1)+" h",plant,"plant")}
