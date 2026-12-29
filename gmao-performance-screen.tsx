@@ -39,7 +39,8 @@ export default function GmaoPerformanceScreen(){
   const endo=rows.filter(o=>stopKind(o)==="Endogène").reduce((n,o)=>n+h(o.downtimeHours),0)+localStops.filter(st=>st.kind==="Endogène").reduce((n,st)=>n+h(st.hours),0);
   const exo=rows.filter(o=>stopKind(o)==="Exogène").reduce((n,o)=>n+h(o.downtimeHours),0)+localStops.filter(st=>st.kind==="Exogène").reduce((n,st)=>n+h(st.hours),0);
   const failures=rows.filter(o=>o.type==="Corrective");
-  const planned=localStops.filter(st=>st.kind==="Maintenance programmée").reduce((n,st)=>n+h(st.hours),0);\n  const downtime=endo+exo;
+  const planned=localStops.filter(st=>st.kind==="Maintenance programmée").reduce((n,st)=>n+h(st.hours),0);
+  const downtime=endo+exo;
   const available=Math.max(0,base-endo),run=Math.max(0,base-endo-exo);
   const count=failures.length;
   const failureTypes=[...new Set(failures.map(o=>(o.failureType||"Non classée").trim()).filter(Boolean))].map(type=>({type,count:failures.filter(o=>(o.failureType||"Non classée").trim()===type).length}));
@@ -97,7 +98,8 @@ export default function GmaoPerformanceScreen(){
   {stat("MTBF",fmt(m.mtbf),"h")}
   {stat("MTTR",fmt(m.mttr),"h")}
   {stat("Arrêts endogènes",m.endo.toFixed(1),"h")}
-  {stat("Arrêts exogènes",m.exo.toFixed(1),"h")}\n  {stat("Maintenance programmée",(m.planned||0).toFixed(1),"h")}
+  {stat("Arrêts exogènes",m.exo.toFixed(1),"h")}
+  {stat("Maintenance programmée",(m.planned||0).toFixed(1),"h")}
   {stat("Heures de marche",m.run.toFixed(1),"h")}
   {stat("Heures disponibles",m.available.toFixed(1),"h")}
   {stat("Disponibilité",fmt(m.availability),"%")}
