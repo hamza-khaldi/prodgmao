@@ -35,7 +35,11 @@ export default function GmaoPerformanceScreen(){
  const calc=(matches:(o:any)=>boolean,targetId="plant")=>{
   const rows=orders.filter(o=>matches(o));
   const stopMatches=(st:StopRecord)=>targetId==="plant"||st.targetId===targetId||(targetId.startsWith("block:")&&st.targetId!=="plant"&&equipment.some(e=>e.id===st.targetId&&norm(e.area||"")===norm(blocks.find(b=>b.id===targetId.slice(6))?.name||"")));
-  const localStops=periodStops.filter(stopMatches);
+  const localStops=periodStops.filter(stopMatches).filter(st=>!orders.some(o=>{
+   const orderDate=(o.failureDate||o.plannedDate||o.createdAt||"").slice(0,10);
+   const sameTarget=targetId==="plant"||o.equipmentId===st.targetId||(targetId.startsWith("block:")&&(o.equipmentId==="block:"+targetId.slice(6)||blockForEquipment(o.equipmentId).includes(targetId.slice(6))));
+   return sameTarget&&orderDate===st.date&&h(o.downtimeHours)===h(st.hours)&&stopKind(o)===st.kind;
+  }));
   const endo=rows.filter(o=>stopKind(o)==="Endogène").reduce((n,o)=>n+h(o.downtimeHours),0)+localStops.filter(st=>st.kind==="Endogène").reduce((n,st)=>n+h(st.hours),0);
   const exo=rows.filter(o=>stopKind(o)==="Exogène").reduce((n,o)=>n+h(o.downtimeHours),0)+localStops.filter(st=>st.kind==="Exogène").reduce((n,st)=>n+h(st.hours),0);
   const failures=rows.filter(o=>o.type==="Corrective");
