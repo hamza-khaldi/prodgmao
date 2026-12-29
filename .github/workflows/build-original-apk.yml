@@ -62,7 +62,6 @@ jobs:
         run: |
           cp ../architecture-screen.tsx "app/(tabs)/architecture.tsx"
           cp ../gmao-performance-screen.tsx "components/gmao-performance-screen.tsx"
-          cp ../equipment-availability.tsx "components/equipment-availability.tsx"
           python3 - <<'PY'
           from pathlib import Path
           p = Path('app/(tabs)/_layout.tsx')
@@ -75,14 +74,6 @@ jobs:
           p.write_text(s)
           p = Path('app/(tabs)/equipment.tsx')
           s = p.read_text().replace('<Button label="Architecture usine" compact tone="outline" onPress={() => router.push("/architecture" as any)} />', '')
-          p.write_text(s)
-          p = Path('app/(tabs)/equipment.tsx')
-          s = p.read_text()
-          if 'EquipmentAvailability' not in s:
-              s = s.replace('import React, { useMemo, useState } from "react";', 'import React, { useMemo, useState } from "react";\nimport EquipmentAvailability from "@/components/equipment-availability";', 1)
-              marker = '        <View style={{ flexDirection: "row", justifyContent: "space-between", alignItems: "center" }}><Text style={{ color: C.muted, fontSize: 12 }}>Zone :'
-              if marker not in s: raise SystemExit('Cannot locate equipment details row')
-              s = s.replace(marker, '        <EquipmentAvailability equipmentId={item.id} />\n' + marker, 1)
           p.write_text(s)
           p = Path('app/(tabs)/maintenance.tsx')
           s = p.read_text()
