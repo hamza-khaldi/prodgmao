@@ -87,12 +87,14 @@ jobs:
           p = Path('app/(tabs)/maintenance.tsx')
           s = p.read_text()
           if 'GmaoPerformanceScreen' not in s:
-              s = s.replace('import React, { useMemo, useState } from "react";', 'import React, { useMemo, useState } from "react";\nimport GmaoPerformanceScreen from "@/components/gmao-performance-screen";', 1)
-              s = s.replace('type Section = "OT" | "Préventif" | "Pièces" | "Fiabilité";', 'type Section = "OT" | "Préventif" | "Pièces" | "Fiabilité" | "TRS & arrêts";', 1)
-              s = s.replace('{ value: "Fiabilité", label: "Fiabilité" }', '{ value: "Fiabilité", label: "Fiabilité" }, { value: "TRS & arrêts", label: "TRS & arrêts" }', 1)
-              anchor = '    {section === "OT" ? <>'
-              if anchor not in s: raise SystemExit('Cannot locate GMAO render anchor')
-              s = s.replace(anchor, '    {section === "TRS & arrêts" ? <GmaoPerformanceScreen /> : null}\n\n' + anchor, 1)
+              s = s.replace('import React, { useMemo, useState } from "react";', 'import React, { useEffect, useMemo, useState } from "react";\\nimport AsyncStorage from "@react-native-async-storage/async-storage";\\nimport GmaoPerformanceScreen from "@/components/gmao-performance-screen";', 1)
+              s = s.replace('  const [order, setOrder] = useState<WorkOrder>(blankOrder());', '  const [order, setOrder] = useState<WorkOrder>(blankOrder());\\n  const [stopKind, setStopKind] = useState<"Endogène" | "Exogène">("Endogène");\\n  const [plantBlocks, setPlantBlocks] = useState<{id:string;name:string;kind?:string}[]>([]);\\n  useEffect(() => { AsyncStorage.getItem("prodgmao.plant-architecture.v2").then(raw => { if (raw) { try { const parsed = JSON.parse(raw); setPlantBlocks(Array.isArray(parsed.blocks) ? parsed.blocks : []); } catch {} } }).catch(() => undefined); }, []);', 1)
+              s = s.replace('  const assetName = (id: string) => equipment.find((item) => item.id === id)?.name || "Équipement supprimé";', '  const assetName = (id: string) => id.startsWith("block:") ? (plantBlocks.find((b) => b.id === id.slice(6))?.name || "Bloc supprimé") : equipment.find((item) => item.id === id)?.name || "Équipement supprimé";', 1)
+              s = s.replace('  const assetOptions = equipment.map((item) => ({ value: item.id, label: `${item.code ? `${item.code} · ` : ""}${item.name}` }));', '  const assetOptions = equipment.map((item) => ({ value: item.id, label: `${item.code ? `${item.code} · ` : ""}${item.name}` }));\\n  const orderAssetOptions = [...assetOptions, ...plantBlocks.map((b) => ({ value: "block:"+b.id, label: "Bloc · "+b.name }))];', 1)
+              s = s.replace('    setOrder(next); setNumeric({ hours: String(next.laborHours), down: String(next.downtimeHours), cost: String(next.partsCost), frequency: "30", stock: "0", minimum: "1", unitCost: "0" }); setModal("OT");', '    setOrder(next); setStopKind((next as WorkOrder & {stopKind?: "Endogène" | "Exogène"}).stopKind || "Endogène"); setNumeric({ hours: String(next.laborHours), down: String(next.downtimeHours), cost: String(next.partsCost), frequency: "30", stock: "0", minimum: "1", unitCost: "0" }); setModal("OT");', 1)
+              s = s.replace('    saveWorkOrder({ ...order, title: order.title.trim(), failureType:', '    saveWorkOrder({ ...order, stopKind, title: order.title.trim(), failureType:', 1)
+              s = s.replace('    {section === "Fiabilité" ? <>', '    {section === "Fiabilité" ? <GmaoPerformanceScreen /> : null}\\n    {false ? <>', 1)
+              s = s.replace('<Picker label="Équipement *" value={order.equipmentId} onChange={(equipmentId) => setOrderField("equipmentId", equipmentId)} options={assetOptions} />', '<Picker label="Équipement ou bloc concerné *" value={order.equipmentId} onChange={(equipmentId) => setOrderField("equipmentId", equipmentId)} options={orderAssetOptions} />\\n      <Picker label="Nature de l’arrêt" value={stopKind} onChange={setStopKind} options={[{value:"Endogène",label:"Endogène"},{value:"Exogène",label:"Exogène"}]} />', 1)
           p.write_text(s)
           PY
       - name: Add visible startup error screen
