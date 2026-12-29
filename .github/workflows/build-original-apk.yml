@@ -33,6 +33,21 @@ jobs:
           test -f original-src/pnpm-lock.yaml
           echo "Original project extracted successfully"
 
+      - name: Inspect original navigation and GMAO screen
+        working-directory: original-src
+        run: |
+          python3 - <<'PY'
+          from pathlib import Path
+          for path in sorted(Path("app/(tabs)").glob("*")):
+              print("\\n===== ROUTE:", path, "=====")
+              if path.is_file() and path.suffix in (".tsx", ".ts"):
+                  print(path.read_text()[:18000])
+          for path in [Path("app/gmao.tsx"), Path("app/(tabs)/gmao.tsx"), Path("app/(tabs)/maintenance.tsx"), Path("app/(tabs)/index.tsx")]:
+              if path.exists():
+                  print("\\n===== GMAO CANDIDATE:", path, "=====")
+                  print(path.read_text()[:26000])
+          PY
+
       - name: Apply PROD GMAO equipment improvements
         run: |
           cp patch-prod.py original-src/patch-prod.py
