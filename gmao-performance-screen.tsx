@@ -67,8 +67,16 @@ export default function GmaoPerformanceScreen(){
   return {endo:Math.max(0,base-available),exo:Math.max(0,available-run),available,run,availability,utilization:pct(run,available),absolute,count,mtbo,mtbf,mttr,downtime:Math.max(0,base-run),failureTypes:items.flatMap(m=>m.failureTypes)};
  };
  const parallelGroups: string[][]=[];
+ const parallelEdges=links.filter(l=>l.mode==="Parallèle");
  const addGroup=(ids:string[])=>{const unique=[...new Set(ids)];if(unique.length>1&&!parallelGroups.some(g=>g.some(id=>unique.includes(id))))parallelGroups.push(unique)};
- for(const edge of links.filter(l=>l.mode==="Parallèle")){addGroup(links.filter(l=>l.mode==="Parallèle"&&l.from===edge.from).map(l=>l.to));addGroup(links.filter(l=>l.mode==="Parallèle"&&l.to===edge.to).map(l=>l.from))}
+ const groupedEdges=new Set<string>();
+ for(const edge of parallelEdges){
+  const sameSource=parallelEdges.filter(l=>l.from===edge.from);
+  const sameTarget=parallelEdges.filter(l=>l.to===edge.to);
+  if(sameSource.length>1){addGroup(sameSource.map(l=>l.to));sameSource.forEach(l=>groupedEdges.add(l.id))}
+  if(sameTarget.length>1){addGroup(sameTarget.map(l=>l.from));sameTarget.forEach(l=>groupedEdges.add(l.id))}
+ }
+ for(const edge of parallelEdges)if(!groupedEdges.has(edge.id))addGroup([edge.from,edge.to]);
  const consumed=new Set<string>();
  const systemParts:Metrics[]=[];
  for(const group of parallelGroups){const rows=blockRows.filter(x=>group.includes(x.block.id));if(rows.length>1){rows.forEach(x=>consumed.add(x.block.id));systemParts.push(combine(rows.map(x=>x.metrics),"Parallèle"))}}
