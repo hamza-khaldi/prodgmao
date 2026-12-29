@@ -48,7 +48,7 @@ jobs:
           p = Path("app/(tabs)/equipment.tsx")
           s = p.read_text()
           old = '<Button label="Ensembles & pièces" compact tone="outline" onPress={() => router.push("/assembly")} />'
-          new = old + '<Button label="Architecture usine" compact tone="outline" onPress={() => router.push("/(tabs)/architecture" as any)} />'
+          new = old + '<Button label="Architecture usine" compact tone="outline" onPress={() => router.push("/architecture" as any)} />'
           if "router.push(\"/architecture\")" not in s:
               if old not in s:
                   raise SystemExit("Equipment navigation anchor not found")
