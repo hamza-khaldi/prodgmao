@@ -24,7 +24,7 @@ export default function EquipmentAvailability({equipmentId}:{equipmentId:string}
  const exo=own.filter(s=>s.kind==="Exogène").reduce((n,s)=>n+duration(s.start,s.end),0);
  const available=Math.max(0,base-endo),run=Math.max(0,base-endo-exo);
  const ratio=(v:number,d:number)=>d>0?(v/d*100).toFixed(1)+" %":"—";
- return <View style={{gap:5,padding:9,backgroundColor:C.soft,borderRadius:10}}>
+ return <View style={{gap:5,padding:9,backgroundColor:C.pale,borderRadius:10}}>
   <Text style={{fontSize:11,fontWeight:"800",color:C.deep}}>Disponibilité & utilisation</Text>
   <Picker value={period} onChange={setPeriod} options={[{value:"month",label:"Mois"},{value:"year",label:"Année"}]}/>
   <Text style={{fontSize:10,color:C.muted}}>Période : {period==="year"?year:year+"-"+month} · {days} jour(s) saisi(s) · Base {base.toFixed(1)} h</Text>
