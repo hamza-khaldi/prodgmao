@@ -5,6 +5,7 @@ import { useGmao } from "@/lib/gmao-store";
 import { C, Field, Panel, Picker, SectionTitle, Stat } from "@/components/gmao-ui";
 
 type Block={id:string;name:string;kind?:string;equipmentIds?:string[]};
+type Link={id:string;from:string;to:string;mode:"Série"|"Parallèle"};
 const ARCH_KEY="prodgmao.plant-architecture.v2";
 const months=[{value:"01",label:"Janvier"},{value:"02",label:"Février"},{value:"03",label:"Mars"},{value:"04",label:"Avril"},{value:"05",label:"Mai"},{value:"06",label:"Juin"},{value:"07",label:"Juillet"},{value:"08",label:"Août"},{value:"09",label:"Septembre"},{value:"10",label:"Octobre"},{value:"11",label:"Novembre"},{value:"12",label:"Décembre"}];
 const norm=(s:string)=>s.normalize("NFD").replace(/[\u0300-\u036f]/g,"").trim().replace(/\s+/g," ").toLocaleLowerCase("fr-FR");
@@ -14,9 +15,10 @@ const fmt=(v:number|null)=>v===null?"—":v.toFixed(1);
 export default function GmaoPerformanceScreen(){
  const {equipment,production,workOrders}=useGmao();
  const [blocks,setBlocks]=useState<Block[]>([]);
+ const [links,setLinks]=useState<Link[]>([]);
  const [period,setPeriod]=useState<"month"|"year">("month");
  const [date,setDate]=useState(new Date().toISOString().slice(0,7));
- useEffect(()=>{let live=true;AsyncStorage.getItem(ARCH_KEY).then(raw=>{if(live&&raw){try{const parsed=JSON.parse(raw);setBlocks(Array.isArray(parsed.blocks)?parsed.blocks:[])}catch{}}}).catch(()=>undefined);return()=>{live=false}},[]);
+ useEffect(()=>{let live=true;AsyncStorage.getItem(ARCH_KEY).then(raw=>{if(live&&raw){try{const parsed=JSON.parse(raw);setBlocks(Array.isArray(parsed.blocks)?parsed.blocks:[]);setLinks(Array.isArray(parsed.links)?parsed.links:[])}catch{}}}).catch(()=>undefined);return()=>{live=false}},[]);
  const year=date.slice(0,4),month=date.slice(5,7);
  const from=period==="year"?year+"-01-01":year+"-"+month+"-01";
  const to=period==="year"?year+"-12-31":year+"-"+month+"-31";
@@ -37,9 +39,41 @@ export default function GmaoPerformanceScreen(){
   const failureTypes=[...new Set(failures.map(o=>(o.failureType||"Non classée").trim()).filter(Boolean))].map(type=>({type,count:failures.filter(o=>(o.failureType||"Non classée").trim()===type).length}));
   return {endo,exo,available,run,availability:pct(available,base),utilization:pct(run,available),absolute:pct(run,base),count,mtbo:count?base/count:null,mtbf:count?run/count:null,mttr:count?failures.reduce((n,o)=>n+h(o.downtimeHours),0)/count:null,downtime,failureTypes};
  };
- const plant=calc(()=>true);
  const blockRows=blocks.map(block=>({block,metrics:calc(o=>o.equipmentId==="plant"||o.equipmentId==="block:"+block.id||blockForEquipment(o.equipmentId).includes(block.id))}));
  const equipmentRows=equipment.map(item=>({item,metrics:calc(o=>o.equipmentId==="plant"||o.equipmentId===item.id||o.equipmentId.startsWith("block:")&&blockForEquipment(item.id).includes(o.equipmentId.slice(6)))}));
+ type Metrics=ReturnType<typeof calc>;
+ const parallelMean=(values:(number|null)[])=>{
+  const rates=values.filter((v):v is number=>v!==null&&v>0).map(v=>1/v);
+  if(!rates.length)return null;
+  if(rates.length===1)return 1/rates[0];
+  if(rates.length>16)return Math.min(...values.filter((v):v is number=>v!==null&&v>0));
+  let total=0;
+  for(let mask=1;mask<(1<<rates.length);mask++){let sum=0,bits=0;for(let i=0;i<rates.length;i++)if(mask&(1<<i)){sum+=rates[i];bits++}total+=(bits%2?1:-1)/sum}
+  return total>0?total:null;
+ };
+ const combine=(items:Metrics[],mode:"Série"|"Parallèle"):Metrics=>{
+  if(!items.length)return calc(()=>false);
+  const combineFraction=(key:"availability"|"absolute")=>{
+   const vals=items.map(m=>(m[key]??0)/100);
+   return mode==="Série"?vals.reduce((a,b)=>a*b,1):1-vals.reduce((a,b)=>a*(1-b),1);
+  };
+  const availability=combineFraction("availability")*100,absolute=combineFraction("absolute")*100;
+  const available=base*availability/100,run=base*absolute/100;
+  const mtbo=mode==="Série"?(()=>{const rate=items.reduce((n,m)=>n+(m.mtbo&&m.mtbo>0?1/m.mtbo:0),0);return rate>0?1/rate:null})():parallelMean(items.map(m=>m.mtbo));
+  const mtbf=mode==="Série"?(()=>{const rate=items.reduce((n,m)=>n+(m.mtbf&&m.mtbf>0?1/m.mtbf:0),0);return rate>0?1/rate:null})():parallelMean(items.map(m=>m.mtbf));
+  const weights=items.map(m=>m.mtbf&&m.mtbf>0?1/m.mtbf:0),weightSum=weights.reduce((a,b)=>a+b,0);
+  const mttr=weightSum>0?items.reduce((n,m,i)=>n+(m.mttr??0)*weights[i],0)/weightSum:null;
+  const count=mtbo&&mtbo>0?base/mtbo:0;
+  return {endo:Math.max(0,base-available),exo:Math.max(0,available-run),available,run,availability,utilization:pct(run,available),absolute,count,mtbo,mtbf,mttr,downtime:Math.max(0,base-run),failureTypes:items.flatMap(m=>m.failureTypes)};
+ };
+ const parallelGroups: string[][]=[];
+ const addGroup=(ids:string[])=>{const unique=[...new Set(ids)];if(unique.length>1&&!parallelGroups.some(g=>g.some(id=>unique.includes(id))))parallelGroups.push(unique)};
+ for(const edge of links.filter(l=>l.mode==="Parallèle")){addGroup(links.filter(l=>l.mode==="Parallèle"&&l.from===edge.from).map(l=>l.to));addGroup(links.filter(l=>l.mode==="Parallèle"&&l.to===edge.to).map(l=>l.from))}
+ const consumed=new Set<string>();
+ const systemParts:Metrics[]=[];
+ for(const group of parallelGroups){const rows=blockRows.filter(x=>group.includes(x.block.id));if(rows.length>1){rows.forEach(x=>consumed.add(x.block.id));systemParts.push(combine(rows.map(x=>x.metrics),"Parallèle"))}}
+ for(const row of blockRows)if(!consumed.has(row.block.id))systemParts.push(row.metrics);
+ const plant=systemParts.length?combine(systemParts,"Série"):calc(()=>true);
  const stat=(label:string,value:string,unit?:string)=><View style={{width:"48%",minWidth:128}}><Stat label={label} value={value} unit={unit}/></View>;
  const stats=(m:ReturnType<typeof calc>)=><View style={{flexDirection:"row",flexWrap:"wrap",justifyContent:"space-between",rowGap:9,columnGap:6}}>
   {stat("Nombre de pannes",String(m.count))}
@@ -61,7 +95,7 @@ export default function GmaoPerformanceScreen(){
   <Field label="Année" value={year} onChangeText={v=>{if(/^\d{4}$/.test(v))setDate(v+"-"+month)}} keyboardType="numeric" placeholder="AAAA"/>
   {period==="month"?<Picker label="Mois" value={month} onChange={v=>setDate(year+"-"+v)} options={months}/>:null}
   {scopeCard("Usine entière",days+" jour(s) saisi(s) · Base "+base.toFixed(1)+" h",plant,"plant")}
-  <SectionTitle title="Par bloc / zone" caption="Les OT de chaque bloc et de ses équipements sont regroupés."/>
+  <SectionTitle title="Par bloc / zone" caption="Les OT sont regroupés par bloc ; les liaisons parallèles sont calculées comme des branches redondantes et les autres blocs en série."/>
   {blockRows.length?blockRows.map(({block,metrics})=>scopeCard(block.name+" · "+(block.kind||"Bloc"),"Indicateurs du bloc",metrics,block.id)):<Text style={{color:C.muted}}>Aucun bloc défini dans Architecture.</Text>}
   <SectionTitle title="Par équipement"/>
   {equipmentRows.map(({item,metrics})=>scopeCard((item.code?item.code+" · ":"")+item.name,"Zone / bloc : "+(item.area||"Non renseigné"),metrics,item.id))}
