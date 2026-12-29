@@ -6,6 +6,8 @@ import { C, Picker } from "@/components/gmao-ui";
 
 type Stop={equipmentId:string;kind:string;start:string;end:string};
 const KEY="prodgmao.gmao-performance.v1";
+const monthOptions=[{value:"01",label:"Janvier"},{value:"02",label:"Février"},{value:"03",label:"Mars"},{value:"04",label:"Avril"},{value:"05",label:"Mai"},{value:"06",label:"Juin"},{value:"07",label:"Juillet"},{value:"08",label:"Août"},{value:"09",label:"Septembre"},{value:"10",label:"Octobre"},{value:"11",label:"Novembre"},{value:"12",label:"Décembre"}];
+
 const duration=(a:string,b:string)=>{const x=Date.parse(a),y=Date.parse(b);return Number.isFinite(x)&&Number.isFinite(y)&&y>x?(y-x)/3600000:0};
 export default function EquipmentAvailability({equipmentId}:{equipmentId:string}){
  const {production}=useGmao();
@@ -26,7 +28,7 @@ export default function EquipmentAvailability({equipmentId}:{equipmentId:string}
  const ratio=(v:number,d:number)=>d>0?(v/d*100).toFixed(1)+" %":"—";
  return <View style={{gap:5,padding:9,backgroundColor:C.pale,borderRadius:10}}>
   <Text style={{fontSize:11,fontWeight:"800",color:C.deep}}>Disponibilité & utilisation</Text>
-  <Picker value={period} onChange={setPeriod} options={[{value:"month",label:"Mois"},{value:"year",label:"Année"}]}/>
+  <Picker value={period} onChange={setPeriod} options={[{value:"month",label:"Mois"},{value:"year",label:"Année"}]}/>{period==="month"?<Picker label="Mois de calcul" value={month} onChange={v=>setDate(`${year}-${v}`)} options={monthOptions}/>:null}<Text style={{fontSize:10,color:C.muted}}>Année : {year}</Text>
   <Text style={{fontSize:10,color:C.muted}}>Période : {period==="year"?year:year+"-"+month} · {days} jour(s) saisi(s) · Base {base.toFixed(1)} h</Text>
   <Text style={{fontSize:11,color:C.deep}}>Marche {run.toFixed(1)} h · Disponible {available.toFixed(1)} h</Text>
   <Text style={{fontSize:11,color:C.deep}}>Disponibilité {ratio(available,base)} · Utilisation {ratio(run,available)} · Absolue {ratio(run,base)}</Text>
