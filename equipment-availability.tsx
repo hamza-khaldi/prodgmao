@@ -2,7 +2,7 @@ import React, { useEffect, useState } from "react";
 import { Text, View } from "react-native";
 import AsyncStorage from "@react-native-async-storage/async-storage";
 import { useGmao } from "@/lib/gmao-store";
-import { C, Picker } from "@/components/gmao-ui";
+import { C, Field, Picker } from "@/components/gmao-ui";
 
 type Stop={equipmentId:string;kind:string;start:string;end:string};
 const KEY="prodgmao.gmao-performance.v1";
