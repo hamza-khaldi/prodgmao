@@ -199,3 +199,16 @@ s = s.replace(old, new, 1)
 p.write_text(s)
 
 print("PROD GMAO: corrections appliquées.")
+
+
+# --- Work orders: record downtime classification and allow block-level targets ---
+p = Path("lib/gmao.ts")
+s = p.read_text()
+match = re.search(r"(export\\s+(?:type|interface)\\s+WorkOrder\\s*(?:=\\s*)?\\{)(.*?)(\\n\\})", s, re.S)
+if not match:
+    raise SystemExit("Impossible de trouver le type WorkOrder dans lib/gmao.ts")
+body = match.group(2)
+if "stopKind" not in body:
+    body += '\\n  stopKind?: "Endogène" | "Exogène";'
+    s = s[:match.start(2)] + body + s[match.end(2):]
+    p.write_text(s)
