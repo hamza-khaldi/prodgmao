@@ -17,9 +17,9 @@ export default function EquipmentAvailability({equipmentId}:{equipmentId:string}
  const from=period==="year"?year+"-01-01":year+"-"+month+"-01";
  const to=period==="year"?year+"-12-31":year+"-"+month+"-31";
  const matches=(d:string)=>d>=from&&d<=to;
- const days=new Set([...production.filter(p=>matches(p.date)).map(p=>p.date),...stops.filter(s=>s.equipmentId===equipmentId&&matches(s.start.slice(0,10))).map(s=>s.start.slice(0,10))]).size;
+ const days=new Set([...production.filter(p=>matches(p.date)).map(p=>p.date),...stops.filter(s=>(s.equipmentId===equipmentId||s.equipmentId==="plant")&&matches(s.start.slice(0,10))).map(s=>s.start.slice(0,10))]).size;
  const base=days*24;
- const own=stops.filter(s=>s.equipmentId===equipmentId&&matches(s.start.slice(0,10)));
+ const own=stops.filter(s=>(s.equipmentId===equipmentId||s.equipmentId==="plant")&&matches(s.start.slice(0,10)));
  const endo=own.filter(s=>s.kind==="Endogène").reduce((n,s)=>n+duration(s.start,s.end),0);
  const exo=own.filter(s=>s.kind==="Exogène").reduce((n,s)=>n+duration(s.start,s.end),0);
  const available=Math.max(0,base-endo),run=Math.max(0,base-endo-exo);
