@@ -7,6 +7,7 @@ import { C, Field, Panel, Picker, SectionTitle, Stat } from "@/components/gmao-u
 type Block={id:string;name:string;kind?:string;equipmentIds?:string[]};
 type Link={id:string;from:string;to:string;mode:"Série"|"Parallèle"};
 type StopRecord={id:string;targetId:string;kind:"Endogène"|"Exogène"|"Maintenance programmée";date:string;hours:number;reason:string};
+type StopTypeStat={type:string;count:number;hours:number};
 const ARCH_KEY="prodgmao.plant-architecture.v2";
 const months=[{value:"01",label:"Janvier"},{value:"02",label:"Février"},{value:"03",label:"Mars"},{value:"04",label:"Avril"},{value:"05",label:"Mai"},{value:"06",label:"Juin"},{value:"07",label:"Juillet"},{value:"08",label:"Août"},{value:"09",label:"Septembre"},{value:"10",label:"Octobre"},{value:"11",label:"Novembre"},{value:"12",label:"Décembre"}];
 const norm=(s:string)=>s.normalize("NFD").replace(/[\u0300-\u036f]/g,"").trim().replace(/\s+/g," ").toLocaleLowerCase("fr-FR");
@@ -47,8 +48,10 @@ export default function GmaoPerformanceScreen(){
   const downtime=endo+exo;
   const available=Math.max(0,base-endo),run=Math.max(0,base-endo-exo);
   const count=failures.length;
+  const typeRows=[...localStops.map(st=>({type:st.reason.trim()||"Motif non précisé",hours:h(st.hours)})),...failures.map(o=>({type:(o.failureType||"Motif non précisé").trim(),hours:h(o.downtimeHours)}))];
+  const stopTypes:StopTypeStat[]=[...new Set(typeRows.map(r=>r.type))].map(type=>({type,count:typeRows.filter(r=>r.type===type).length,hours:typeRows.filter(r=>r.type===type).reduce((n,r)=>n+r.hours,0)})).sort((a,b)=>b.count-a.count||b.hours-a.hours);
   const failureTypes=[...new Set(failures.map(o=>(o.failureType||"Non classée").trim()).filter(Boolean))].map(type=>({type,count:failures.filter(o=>(o.failureType||"Non classée").trim()===type).length}));
-  return {endo,exo,planned,available,run,availability:pct(available,base),utilization:pct(run,available),absolute:pct(run,base),count,mtbo:count?base/count:null,mtbf:count?run/count:null,mttr:count?failures.reduce((n,o)=>n+h(o.downtimeHours),0)/count:null,downtime,failureTypes};
+  return {endo,exo,planned,available,run,availability:pct(available,base),utilization:pct(run,available),absolute:pct(run,base),count,mtbo:count?base/count:null,mtbf:count?run/count:null,mttr:count?failures.reduce((n,o)=>n+h(o.downtimeHours),0)/count:null,downtime,failureTypes,stopTypes};
  };
  const blockRows=blocks.map(block=>({block,metrics:calc(o=>o.equipmentId==="plant"||o.equipmentId==="block:"+block.id||blockForEquipment(o.equipmentId).includes(block.id),"block:"+block.id)}));
  const equipmentRows=equipment.map(item=>({item,metrics:calc(o=>o.equipmentId==="plant"||o.equipmentId===item.id||o.equipmentId.startsWith("block:")&&blockForEquipment(item.id).includes(o.equipmentId.slice(6)),item.id)}));
@@ -75,7 +78,7 @@ export default function GmaoPerformanceScreen(){
   const weights=items.map(m=>m.mtbf&&m.mtbf>0?1/m.mtbf:0),weightSum=weights.reduce((a,b)=>a+b,0);
   const mttr=weightSum>0?items.reduce((n,m,i)=>n+(m.mttr??0)*weights[i],0)/weightSum:null;
   const count=mtbo&&mtbo>0?base/mtbo:0;
-  return {endo:Math.max(0,base-available),exo:Math.max(0,available-run),planned:items.reduce((n,m)=>n+(m.planned||0),0),available,run,availability,utilization:pct(run,available),absolute,count,mtbo,mtbf,mttr,downtime:Math.max(0,base-run),failureTypes:items.flatMap(m=>m.failureTypes)};
+  return {endo:Math.max(0,base-available),exo:Math.max(0,available-run),planned:items.reduce((n,m)=>n+(m.planned||0),0),available,run,availability,utilization:pct(run,available),absolute,count,mtbo,mtbf,mttr,downtime:Math.max(0,base-run),failureTypes:aggregateFailureTypes(items),stopTypes:aggregateStopTypes(items)};
  };
  const parallelGroups: string[][]=[];
  const parallelEdges=links.filter(l=>l.mode==="Parallèle");
@@ -93,6 +96,8 @@ export default function GmaoPerformanceScreen(){
  for(const group of parallelGroups){const rows=blockRows.filter(x=>group.includes(x.block.id));if(rows.length>1){rows.forEach(x=>consumed.add(x.block.id));systemParts.push(combine(rows.map(x=>x.metrics),"Parallèle"))}}
  for(const row of blockRows)if(!consumed.has(row.block.id))systemParts.push(row.metrics);
  const plant=systemParts.length?combine(systemParts,"Série"):calc(()=>true);
+ const aggregateFailureTypes=(items:Metrics[])=>{const map=new Map<string,number>();for(const item of items)for(const row of item.failureTypes)map.set(row.type,(map.get(row.type)||0)+row.count);return [...map].map(([type,count])=>({type,count})).sort((a,b)=>b.count-a.count||a.type.localeCompare(b.type,"fr"))};
+ const aggregateStopTypes=(items:Metrics[]):StopTypeStat[]=>{const map=new Map<string,{count:number;hours:number}>();for(const item of items)for(const row of item.stopTypes){const old=map.get(row.type)||{count:0,hours:0};map.set(row.type,{count:old.count+row.count,hours:old.hours+row.hours})}return [...map].map(([type,v])=>({type,...v})).sort((a,b)=>b.count-a.count||b.hours-a.hours||a.type.localeCompare(b.type,"fr"))};
  const sortMetric=(a:ReturnType<typeof calc>,b:ReturnType<typeof calc>,key:string)=>{const av=key==="breakdowns"?a.count:key==="downtime"?a.downtime:key==="availability"?a.availability??-1:key==="mtbo"?a.mtbo??-1:key==="mtbf"?a.mtbf??-1:key==="mttr"?a.mttr??-1:a.absolute??-1;const bv=key==="breakdowns"?b.count:key==="downtime"?b.downtime:key==="availability"?b.availability??-1:key==="mtbo"?b.mtbo??-1:key==="mtbf"?b.mtbf??-1:key==="mttr"?b.mttr??-1:b.absolute??-1;return key==="breakdowns"||key==="downtime"||key==="mttr"?bv-av:av-bv};
 
  const stat=(label:string,value:string,unit?:string)=><View style={{width:"48%",minWidth:128}}><Stat label={label} value={value} unit={unit}/></View>;
@@ -110,7 +115,7 @@ export default function GmaoPerformanceScreen(){
   {stat("Utilisation",fmt(m.utilization),"%")}
   {stat("Utilisation absolue",fmt(m.absolute),"%")}
  </View>;
- const scopeCard=(title:string,subtitle:string,m:ReturnType<typeof calc>,key:string)=><Panel key={key}><SectionTitle title={title} caption={subtitle}/>{stats(m)}{m.failureTypes.length?<View style={{marginTop:10,gap:5}}><Text style={{color:C.deep,fontWeight:"700",fontSize:12}}>Détail par type de panne</Text>{m.failureTypes.map(f=><Text key={f.type} style={{color:C.muted,fontSize:12}}>{f.type} : {f.count} panne(s)</Text>)}</View>:<Text style={{color:C.muted,fontSize:11,marginTop:8}}>Aucune panne corrective sur cette période.</Text>}</Panel>;
+ const scopeCard=(title:string,subtitle:string,m:ReturnType<typeof calc>,key:string)=><Panel key={key}><SectionTitle title={title} caption={subtitle}/>{stats(m)}{m.stopTypes.length?<View style={{marginTop:10,gap:5}}><Text style={{color:C.deep,fontWeight:"700",fontSize:12}}>Statistiques par type d’arrêt</Text>{m.stopTypes.map(f=><Text key={f.type} style={{color:C.muted,fontSize:12}}>{f.type} : {f.count} arrêt(s) · {f.hours.toFixed(1)} h</Text>)}</View>:null}{m.failureTypes.length?<View style={{marginTop:10,gap:5}}><Text style={{color:C.deep,fontWeight:"700",fontSize:12}}>Détail des pannes correctives</Text>{m.failureTypes.map(f=><Text key={f.type} style={{color:C.muted,fontSize:12}}>{f.type} : {f.count} panne(s)</Text>)}</View>:null}</Panel>;
  return <View style={{gap:12}}>
   <SectionTitle title="Fiabilité, disponibilité et utilisation" caption="Indicateurs calculés à partir des OT, du journal des arrêts et des jours saisis. Les arrêts de maintenance programmée restent suivis séparément."/>
   <Picker value={period} onChange={setPeriod} options={[{value:"month",label:"Mensuel"},{value:"year",label:"Annuel"}]}/>
