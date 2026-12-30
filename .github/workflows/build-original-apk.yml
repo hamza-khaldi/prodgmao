@@ -90,6 +90,21 @@ jobs:
           p.write_text(s)
           PY
 
+      - name: Add total production and total raw consumption curves
+        working-directory: original-src
+        run: |
+          python3 - <<'PY'
+          from pathlib import Path
+          p = Path("app/(tabs)/graphs.tsx")
+          s = p.read_text()
+          old = '{ label: "Production lavée B", color: C.blue, values: buckets.map((item) => item.productionB) },'
+          new = old + '\n          { label: "Production lavée A + B", color: C.deep, values: buckets.map((item) => item.productionA + item.productionB) },'
+          if old not in s: raise SystemExit("Graph production B series not found")
+          s = s.replace(old, new, 1)
+          s = s.replace('{ label: "Brut consommé", color: C.amber, values: buckets.map((item) => item.rawT) },', '{ label: "Brut consommé A + B", color: C.amber, values: buckets.map((item) => item.rawT) },', 1)
+          p.write_text(s)
+          PY
+
       - name: Create Architecture main tab and GMAO performance module
         working-directory: original-src
         run: |
