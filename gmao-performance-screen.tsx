@@ -79,7 +79,7 @@ export default function GmaoPerformanceScreen(){
   const mtbf=mode==="Série"?(()=>{const rate=items.reduce((n,m)=>n+(m.mtbf&&m.mtbf>0?1/m.mtbf:0),0);return rate>0?1/rate:null})():parallelMean(items.map(m=>m.mtbf));
   const weights=items.map(m=>m.mtbf&&m.mtbf>0?1/m.mtbf:0),weightSum=weights.reduce((a,b)=>a+b,0);
   const mttr=weightSum>0?items.reduce((n,m,i)=>n+(m.mttr??0)*weights[i],0)/weightSum:null;
-  const count=mtbo&&mtbo>0?base/mtbo:0;
+  const count=items.reduce((total,item)=>total+Math.trunc(item.count),0);
   return {endo:Math.max(0,base-available),exo:Math.max(0,available-run),planned:items.reduce((n,m)=>n+(m.planned||0),0),available,run,availability,utilization:pct(run,available),absolute,count,mtbo,mtbf,mttr,downtime:Math.max(0,base-run),failureTypes:aggregateFailureTypes(items),stopTypes:aggregateStopTypes(items)};
  };
  const parallelGroups: string[][]=[];
@@ -98,7 +98,10 @@ export default function GmaoPerformanceScreen(){
  for(const group of parallelGroups){const rows=blockRows.filter(x=>group.includes(x.block.id));if(rows.length>1){rows.forEach(x=>consumed.add(x.block.id));systemParts.push(combine(rows.map(x=>x.metrics),"Parallèle"))}}
  for(const row of blockRows)if(!consumed.has(row.block.id))systemParts.push(row.metrics);
  const plantDirect=calc(o=>o.equipmentId==="plant");
- const plant=systemParts.length?combine(plantDirect.count||plantDirect.endo||plantDirect.exo||plantDirect.planned?[...systemParts,plantDirect]:systemParts,"Série"):calc(()=>true);
+ const plantAll=calc(()=>true);
+ const plantTopology=systemParts.length?combine(plantDirect.count||plantDirect.endo||plantDirect.exo||plantDirect.planned?[...systemParts,plantDirect]:systemParts,"Série"):plantAll;
+ // Compter les OT correctifs réels : un nombre de pannes est entier, jamais reconstitué depuis un taux.
+ const plant={...plantTopology,count:plantAll.count,mtbo:plantAll.count>0?base/plantAll.count:null,mtbf:plantAll.count>0?plantTopology.run/plantAll.count:null,mttr:plantAll.mttr,failureTypes:plantAll.failureTypes};
  const sortMetric=(a:ReturnType<typeof calc>,b:ReturnType<typeof calc>,key:string)=>{const av=key==="breakdowns"?a.count:key==="downtime"?a.downtime:key==="availability"?a.availability??-1:key==="mtbo"?a.mtbo??-1:key==="mtbf"?a.mtbf??-1:key==="mttr"?a.mttr??-1:a.absolute??-1;const bv=key==="breakdowns"?b.count:key==="downtime"?b.downtime:key==="availability"?b.availability??-1:key==="mtbo"?b.mtbo??-1:key==="mtbf"?b.mtbf??-1:key==="mttr"?b.mttr??-1:b.absolute??-1;return key==="breakdowns"||key==="downtime"||key==="mttr"?bv-av:av-bv};
 
  const stat=(label:string,value:string,unit?:string)=><View style={{width:"48%",minWidth:128}}><Stat label={label} value={value} unit={unit}/></View>;
