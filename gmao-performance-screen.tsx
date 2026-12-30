@@ -97,7 +97,8 @@ export default function GmaoPerformanceScreen(){
  const systemParts:Metrics[]=[];
  for(const group of parallelGroups){const rows=blockRows.filter(x=>group.includes(x.block.id));if(rows.length>1){rows.forEach(x=>consumed.add(x.block.id));systemParts.push(combine(rows.map(x=>x.metrics),"Parallèle"))}}
  for(const row of blockRows)if(!consumed.has(row.block.id))systemParts.push(row.metrics);
- const plantDirect=calc(o=>o.equipmentId==="plant");\n const plant=systemParts.length?combine(plantDirect.count||plantDirect.endo||plantDirect.exo?[...systemParts,plantDirect]:systemParts,"Série"):calc(()=>true);
+ const plantDirect=calc(o=>o.equipmentId==="plant");
+ const plant=systemParts.length?combine(plantDirect.count||plantDirect.endo||plantDirect.exo?[...systemParts,plantDirect]:systemParts,"Série"):calc(()=>true);
  const sortMetric=(a:ReturnType<typeof calc>,b:ReturnType<typeof calc>,key:string)=>{const av=key==="breakdowns"?a.count:key==="downtime"?a.downtime:key==="availability"?a.availability??-1:key==="mtbo"?a.mtbo??-1:key==="mtbf"?a.mtbf??-1:key==="mttr"?a.mttr??-1:a.absolute??-1;const bv=key==="breakdowns"?b.count:key==="downtime"?b.downtime:key==="availability"?b.availability??-1:key==="mtbo"?b.mtbo??-1:key==="mtbf"?b.mtbf??-1:key==="mttr"?b.mttr??-1:b.absolute??-1;return key==="breakdowns"||key==="downtime"||key==="mttr"?bv-av:av-bv};
 
  const stat=(label:string,value:string,unit?:string)=><View style={{width:"48%",minWidth:128}}><Stat label={label} value={value} unit={unit}/></View>;
