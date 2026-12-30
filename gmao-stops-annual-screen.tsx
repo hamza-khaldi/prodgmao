@@ -19,7 +19,7 @@ export default function GmaoStopsAnnualScreen(){
  const [blocks,setBlocks]=useState<Block[]>([]);
  const [stops,setStops]=useState<Stop[]>([]);
  const [tasks,setTasks]=useState<Task[]>([]);
- const [target,setTarget]=useState("plant"),[kind,setKind]=useState<StopKind>("Exogène"),[date,setDate]=useState(localDateKey()),[hours,setHours]=useState("1"),[reason,setReason]=useState(""),[notes,setNotes]=useState("");
+ const [target,setTarget]=useState("plant"),[kind,setKind]=useState<StopKind>("Exogène"),[date,setDate]=useState(localDateKey()),[hours,setHours]=useState("1"),[reason,setReason]=useState(""),[newReason,setNewReason]=useState(""),[notes,setNotes]=useState("");
  const [taskTarget,setTaskTarget]=useState("plant"),[taskTitle,setTaskTitle]=useState(""),[taskDate,setTaskDate]=useState(localDateKey()),[taskHours,setTaskHours]=useState("0"),[taskNotes,setTaskNotes]=useState("");
  const [section,setSection]=useState<"Arrêts"|"Entretien annuel">("Arrêts");
  useEffect(()=>{let live=true;Promise.all([AsyncStorage.getItem(KEY),AsyncStorage.getItem(ARCH)]).then(([raw,arch])=>{if(!live)return;try{if(raw){const d=JSON.parse(raw);setStops(Array.isArray(d.stops)?d.stops:[]);setTasks(Array.isArray(d.tasks)?d.tasks:[])}}catch{}try{if(arch){const d=JSON.parse(arch);setBlocks(Array.isArray(d.blocks)?d.blocks:[])}}catch{}}).catch(()=>undefined);return()=>{live=false}},[]);
