@@ -65,6 +65,8 @@ export default function GmaoPerformanceScreen(){
   for(let mask=1;mask<(1<<rates.length);mask++){let sum=0,bits=0;for(let i=0;i<rates.length;i++)if(mask&(1<<i)){sum+=rates[i];bits++}total+=(bits%2?1:-1)/sum}
   return total>0?total:null;
  };
+ const aggregateFailureTypes=(items:Metrics[])=>{const map=new Map<string,number>();for(const item of items)for(const row of item.failureTypes)map.set(row.type,(map.get(row.type)||0)+row.count);return [...map].map(([type,count])=>({type,count})).sort((a,b)=>b.count-a.count||a.type.localeCompare(b.type,"fr"))};
+ const aggregateStopTypes=(items:Metrics[]):StopTypeStat[]=>{const map=new Map<string,{count:number;hours:number}>();for(const item of items)for(const row of item.stopTypes){const old=map.get(row.type)||{count:0,hours:0};map.set(row.type,{count:old.count+row.count,hours:old.hours+row.hours})}return [...map].map(([type,v])=>({type,...v})).sort((a,b)=>b.count-a.count||b.hours-a.hours||a.type.localeCompare(b.type,"fr"))};
  const combine=(items:Metrics[],mode:"Série"|"Parallèle"):Metrics=>{
   if(!items.length)return calc(()=>false);
   const combineFraction=(key:"availability"|"absolute")=>{
@@ -96,8 +98,6 @@ export default function GmaoPerformanceScreen(){
  for(const group of parallelGroups){const rows=blockRows.filter(x=>group.includes(x.block.id));if(rows.length>1){rows.forEach(x=>consumed.add(x.block.id));systemParts.push(combine(rows.map(x=>x.metrics),"Parallèle"))}}
  for(const row of blockRows)if(!consumed.has(row.block.id))systemParts.push(row.metrics);
  const plant=systemParts.length?combine(systemParts,"Série"):calc(()=>true);
- const aggregateFailureTypes=(items:Metrics[])=>{const map=new Map<string,number>();for(const item of items)for(const row of item.failureTypes)map.set(row.type,(map.get(row.type)||0)+row.count);return [...map].map(([type,count])=>({type,count})).sort((a,b)=>b.count-a.count||a.type.localeCompare(b.type,"fr"))};
- const aggregateStopTypes=(items:Metrics[]):StopTypeStat[]=>{const map=new Map<string,{count:number;hours:number}>();for(const item of items)for(const row of item.stopTypes){const old=map.get(row.type)||{count:0,hours:0};map.set(row.type,{count:old.count+row.count,hours:old.hours+row.hours})}return [...map].map(([type,v])=>({type,...v})).sort((a,b)=>b.count-a.count||b.hours-a.hours||a.type.localeCompare(b.type,"fr"))};
  const sortMetric=(a:ReturnType<typeof calc>,b:ReturnType<typeof calc>,key:string)=>{const av=key==="breakdowns"?a.count:key==="downtime"?a.downtime:key==="availability"?a.availability??-1:key==="mtbo"?a.mtbo??-1:key==="mtbf"?a.mtbf??-1:key==="mttr"?a.mttr??-1:a.absolute??-1;const bv=key==="breakdowns"?b.count:key==="downtime"?b.downtime:key==="availability"?b.availability??-1:key==="mtbo"?b.mtbo??-1:key==="mtbf"?b.mtbf??-1:key==="mttr"?b.mttr??-1:b.absolute??-1;return key==="breakdowns"||key==="downtime"||key==="mttr"?bv-av:av-bv};
 
  const stat=(label:string,value:string,unit?:string)=><View style={{width:"48%",minWidth:128}}><Stat label={label} value={value} unit={unit}/></View>;
