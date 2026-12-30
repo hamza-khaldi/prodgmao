@@ -53,8 +53,8 @@ export default function GmaoPerformanceScreen(){
   const failureTypes=[...new Set(failures.map(o=>(o.failureType||"Non classée").trim()).filter(Boolean))].map(type=>({type,count:failures.filter(o=>(o.failureType||"Non classée").trim()===type).length}));
   return {endo,exo,planned,available,run,availability:pct(available,base),utilization:pct(run,available),absolute:pct(run,base),count,mtbo:count?base/count:null,mtbf:count?run/count:null,mttr:count?failures.reduce((n,o)=>n+h(o.downtimeHours),0)/count:null,downtime,failureTypes,stopTypes};
  };
- const blockRows=blocks.map(block=>({block,metrics:calc(o=>o.equipmentId==="plant"||o.equipmentId==="block:"+block.id||blockForEquipment(o.equipmentId).includes(block.id),"block:"+block.id)}));
- const equipmentRows=equipment.map(item=>({item,metrics:calc(o=>o.equipmentId==="plant"||o.equipmentId===item.id||o.equipmentId.startsWith("block:")&&blockForEquipment(item.id).includes(o.equipmentId.slice(6)),item.id)}));
+ const blockRows=blocks.map(block=>({block,metrics:calc(o=>o.equipmentId==="block:"+block.id||blockForEquipment(o.equipmentId).includes(block.id),"block:"+block.id)}));
+ const equipmentRows=equipment.map(item=>({item,metrics:calc(o=>o.equipmentId===item.id||o.equipmentId.startsWith("block:")&&blockForEquipment(item.id).includes(o.equipmentId.slice(6)),item.id)}));
  type Metrics=ReturnType<typeof calc>;
  const parallelMean=(values:(number|null)[])=>{
   const rates=values.filter((v):v is number=>v!==null&&v>0).map(v=>1/v);
@@ -97,7 +97,7 @@ export default function GmaoPerformanceScreen(){
  const systemParts:Metrics[]=[];
  for(const group of parallelGroups){const rows=blockRows.filter(x=>group.includes(x.block.id));if(rows.length>1){rows.forEach(x=>consumed.add(x.block.id));systemParts.push(combine(rows.map(x=>x.metrics),"Parallèle"))}}
  for(const row of blockRows)if(!consumed.has(row.block.id))systemParts.push(row.metrics);
- const plant=systemParts.length?combine(systemParts,"Série"):calc(()=>true);
+ const plantDirect=calc(o=>o.equipmentId==="plant");\n const plant=systemParts.length?combine(plantDirect.count||plantDirect.endo||plantDirect.exo?[...systemParts,plantDirect]:systemParts,"Série"):calc(()=>true);
  const sortMetric=(a:ReturnType<typeof calc>,b:ReturnType<typeof calc>,key:string)=>{const av=key==="breakdowns"?a.count:key==="downtime"?a.downtime:key==="availability"?a.availability??-1:key==="mtbo"?a.mtbo??-1:key==="mtbf"?a.mtbf??-1:key==="mttr"?a.mttr??-1:a.absolute??-1;const bv=key==="breakdowns"?b.count:key==="downtime"?b.downtime:key==="availability"?b.availability??-1:key==="mtbo"?b.mtbo??-1:key==="mtbf"?b.mtbf??-1:key==="mttr"?b.mttr??-1:b.absolute??-1;return key==="breakdowns"||key==="downtime"||key==="mttr"?bv-av:av-bv};
 
  const stat=(label:string,value:string,unit?:string)=><View style={{width:"48%",minWidth:128}}><Stat label={label} value={value} unit={unit}/></View>;
