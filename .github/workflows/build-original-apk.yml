@@ -50,6 +50,10 @@ jobs:
               if path.exists():
                   print("\n===== GMAO CANDIDATE:", path, "=====")
                   print(path.read_text()[:26000])
+          for path in [Path("lib/gmao-store.tsx"), Path("lib/gmao.ts")]:
+              if path.exists():
+                  print("\n===== CORE SOURCE:", path, "=====")
+                  print(path.read_text()[:42000])
           PY
 
       - name: Apply PROD GMAO equipment improvements
