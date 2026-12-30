@@ -62,6 +62,34 @@ jobs:
           cd original-src
           python3 patch-prod.py
 
+      - name: Calculate period consumption ratios using daily production
+        working-directory: original-src
+        run: |
+          python3 - <<'PY'
+          from pathlib import Path
+          p = Path("app/(tabs)/consumption.tsx")
+          s = p.read_text()
+          old = '    const entries = distributeConsumptionPeriod(dateFrom, dateTo, totals);'
+          new = """    const baseEntries = distributeConsumptionPeriod(dateFrom, dateTo, totals);
+              if (!baseEntries) { setFeedback("Plage invalide : vérifiez les dates et limitez la saisie à 366 jours maximum."); return; }
+              const rawWeights = baseEntries.map((entry) => production.filter((row) => row.date === entry.date).reduce((sum, row) => sum + Math.max(0, Number(row.rawT) || 0), 0));
+              const driedWeights = baseEntries.map((entry) => production.filter((row) => row.date === entry.date).reduce((sum, row) => sum + Math.max(0, Number(row.driedT) || 0), 0));
+              const allocate = (total: number, weights: number[]) => {
+                const weightTotal = weights.reduce((sum, value) => sum + value, 0);
+                return weightTotal > 0 ? weights.map((value) => total * value / weightTotal) : weights.map(() => total / Math.max(1, weights.length));
+              };
+              const flocByDay = allocate(totals.flocculantG, rawWeights);
+              const waterByDay = allocate(totals.waterM3, rawWeights);
+              const gasByDay = allocate(totals.gasM3, driedWeights);
+              const entries = baseEntries.map((entry, index) => ({ ...entry, flocculantG: flocByDay[index], waterM3: waterByDay[index], gasM3: gasByDay[index] }));"""
+          if old not in s: raise SystemExit("Consumption period save anchor missing")
+          s = s.replace(old, new, 1)
+          old_note = "Saisissez les consommations totales de cette période. Elles seront réparties à parts égales par jour; si des dates ont déjà des valeurs, elles seront remplacées pour cette plage."
+          new_note = "Saisissez les consommations totales de cette période. Le gaz est réparti selon les tonnes séchées et l’eau / floculant selon les tonnes de brut de chaque jour, afin de conserver le même ratio spécifique quotidien; si des dates ont déjà des valeurs, elles seront remplacées pour cette plage."
+          s = s.replace(old_note, new_note, 1)
+          p.write_text(s)
+          PY
+
       - name: Create Architecture main tab and GMAO performance module
         working-directory: original-src
         run: |
