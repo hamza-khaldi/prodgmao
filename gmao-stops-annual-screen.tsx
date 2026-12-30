@@ -43,7 +43,7 @@ export default function GmaoStopsAnnualScreen(){
     <Picker label="Classification" value={kind} onChange={v=>setKind(v as StopKind)} options={[{value:"Endogène",label:"Endogène · panne interne"},{value:"Exogène",label:"Exogène · cause externe"},{value:"Maintenance programmée",label:"Maintenance programmée"}]}/>
     <Field label="Date (AAAA-MM-JJ)" value={date} onChangeText={setDate} placeholder="AAAA-MM-JJ"/>
     <Field label="Durée de l'arrêt (heures)" value={hours} onChangeText={setHours} keyboardType="decimal-pad"/>
-    <Picker label="Motif de l’arrêt" value={reason} onChange={setReason} options={[...Array.from(new Set(stops.map(s=>s.reason.trim()).filter(Boolean))).sort((a,b)=>a.localeCompare(b,"fr")).map(value=>({value,label:value})),{value:"__new__",label:"+ Ajouter un nouveau motif"}]}/>{reason==="__new__"?<Field label="Nouveau motif" value={newReason} onChangeText={setNewReason} placeholder="Ex. manque de brut, manque d’eau..."/>:null}
+    <Picker label="Motif de l’arrêt" value={reason} onChange={setReason} options={[{value:"",label:"Choisir un motif déjà saisi"},...Array.from(new Set(stops.map(s=>s.reason.trim()).filter(Boolean))).sort((a,b)=>a.localeCompare(b,"fr")).map(value=>({value,label:value})),{value:"__new__",label:"+ Ajouter un nouveau motif"}]}/>{reason==="__new__"?<Field label="Nouveau motif" value={newReason} onChangeText={setNewReason} placeholder="Ex. manque de brut, manque d’eau..."/>:null}
     <Field label="Observations (facultatif)" value={notes} onChangeText={setNotes} placeholder="Détails complémentaires"/>
     <Button label="Enregistrer l'arrêt" onPress={addStop}/>
    </Panel>
