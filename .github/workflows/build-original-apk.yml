@@ -73,7 +73,7 @@ jobs:
           new = """    const baseEntries = distributeConsumptionPeriod(dateFrom, dateTo, totals);
               if (!baseEntries) { setFeedback("Plage invalide : vérifiez les dates et limitez la saisie à 366 jours maximum."); return; }
               const rawWeights = baseEntries.map((entry) => production.filter((row) => row.date === entry.date).reduce((sum, row) => sum + Math.max(0, Number(row.rawT) || 0), 0));
-              const driedWeights = baseEntries.map((entry) => production.filter((row) => row.date === entry.date).reduce((sum, row) => sum + Math.max(0, Number(row.driedT) || 0), 0));
+              const driedWeights = baseEntries.map((entry) => production.filter((row) => row.date === entry.date).reduce((sum, row) => sum + Math.max(0, (Number(row.dryingDirectT) || 0) + (Number(row.dryingReworkT) || 0)), 0));
               const allocate = (total: number, weights: number[]) => {
                 const weightTotal = weights.reduce((sum, value) => sum + value, 0);
                 return weightTotal > 0 ? weights.map((value) => total * value / weightTotal) : weights.map(() => total / Math.max(1, weights.length));
@@ -135,6 +135,14 @@ jobs:
               s = s.replace('right={section === "Fiabilité" ? undefined : <Button label={section === "OT" ? "+ OT" : section === "Préventif" ? "+ Plan" : "+ Pièce"} compact onPress={() => section === "OT" ? editOrder() : section === "Préventif" ? editPlan() : editPart()} />}', 'right={section === "Fiabilité" || section === "Arrêts" ? undefined : <Button label={section === "OT" ? "+ OT" : section === "Préventif" ? "+ Plan" : "+ Pièce"} compact onPress={() => section === "OT" ? editOrder() : section === "Préventif" ? editPlan() : editPart()} />}', 1)
               s = s.replace('{ value: "Pièces", label: "Pièces" }, { value: "Fiabilité", label: "Fiabilité" }', '{ value: "Pièces", label: "Pièces" }, { value: "Arrêts", label: "Arrêts" }, { value: "Fiabilité", label: "Fiabilité" }', 1)
           p.write_text(s)
+          store = Path("lib/gmao-store.tsx")
+          if store.exists():
+              t = store.read_text()
+              t = t.replace('  saveWorkOrder: (item: WorkOrder) => void;', '  saveWorkOrder: (item: WorkOrder) => void;\n  removeWorkOrder: (id: string) => void;', 1)
+              t = t.replace('  const adjustSpareStock = useCallback', '  const removeWorkOrder = useCallback((id: string) => { setState((current) => ({ ...current, workOrders: current.workOrders.filter((item) => item.id !== id) })); }, []);\n\n  const adjustSpareStock = useCallback', 1)
+              t = t.replace('    saveWorkOrder,\n    savePreventivePlan:', '    saveWorkOrder,\n    removeWorkOrder,\n    savePreventivePlan:', 1)
+              t = t.replace('saveWorkOrder, adjustSpareStock,', 'saveWorkOrder, removeWorkOrder, adjustSpareStock,', 1)
+              store.write_text(t)
           PY
       - name: Add visible startup error screen
         working-directory: original-src
