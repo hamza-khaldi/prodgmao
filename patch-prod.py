@@ -214,3 +214,20 @@ if "Voir sous-ensembles" not in s:
     if old not in s: raise SystemExit("Lien Retirer introuvable dans Parc usine")
     s = s.replace(old, new, 1)
 p.write_text(s)
+
+
+# Resolve the equipment passed by the Parc usine shortcut in the Assemblies screen.
+p = Path("app/assembly.tsx")
+s = p.read_text()
+if 'useLocalSearchParams' not in s:
+    s = s.replace('import React, { useMemo, useState } from "react";', 'import React, { useEffect, useMemo, useState } from "react";\\nimport { useLocalSearchParams } from "expo-router";', 1)
+    s = s.replace('import React, { useMemo, useState } from "react";', 'import React, { useEffect, useMemo, useState } from "react";', 1)
+elif 'useEffect' not in s.splitlines()[0]:
+    s = s.replace('import React, { useMemo, useState } from "react";', 'import React, { useEffect, useMemo, useState } from "react";', 1)
+if "const routeParams = useLocalSearchParams" not in s:
+    s = re.sub(r'(export default function [^{]+\\{)', r'\\1\\n  const routeParams = useLocalSearchParams<{ equipmentId?: string }>();', s, count=1)
+if "routeParams.equipmentId" not in s:
+    match = re.search(r'  const \\[assetId,\\s*setAssetId\\] = useState(?:<[^;]+?>)?\\([^;]+;?', s)
+    if not match: raise SystemExit("État de l'équipement parent introuvable dans Ensembles & composants")
+    s = s[:match.end()] + '\\n  useEffect(() => { if (routeParams.equipmentId) setAssetId(routeParams.equipmentId); }, [routeParams.equipmentId]);' + s[match.end():]
+p.write_text(s)
