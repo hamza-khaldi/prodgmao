@@ -330,3 +330,14 @@ for p in Path(".").rglob("*.tsx"):
     s = "\n".join(lines) + "\n"
     s = s.replace("<Picker", "<DropdownPicker").replace("</Picker", "</DropdownPicker")
     p.write_text(s)
+
+
+# --- Parc usine: expose the delete action and keep every action inside the screen width ---
+p = Path("app/(tabs)/equipment.tsx")
+s = p.read_text()
+s = s.replace('>Retirer</Text></Pressable>', '>Supprimer</Text></Pressable>')
+s = s.replace(
+    '<View style={{ flexDirection: "row", flexWrap: "wrap", justifyContent: "flex-end", rowGap: 8, columnGap: 14 }}>',
+    '<View style={{ width: "100%", flexDirection: "row", flexWrap: "wrap", alignItems: "center", justifyContent: "flex-start", rowGap: 8, columnGap: 12 }}>'
+)
+p.write_text(s)
