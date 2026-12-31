@@ -68,7 +68,7 @@ export default function GmaoStopsAnnualScreen(){
     <Field label="Date de début planifiée (AAAA-MM-JJ)" value={taskDate} onChangeText={v=>{setTaskDate(v);if(taskEndDate<v)setTaskEndDate(v)}}/>
     <Field label="Date de fin planifiée (AAAA-MM-JJ)" value={taskEndDate} onChangeText={setTaskEndDate}/>
     <Field label="Durée prévue (heures)" value={taskHours} onChangeText={setTaskHours} keyboardType="decimal-pad"/>
-    <Field label="Effectif prévu (personnes)" value={taskWorkforce} onChangeText={setTaskWorkforce} keyboardType="number-pad"/>
+    <Field label="Effectif prévu (personnes)" value={taskWorkforce} onChangeText={setTaskWorkforce} keyboardType="numeric"/>
     <Field label="Consignes / remarques" value={taskNotes} onChangeText={setTaskNotes} placeholder="Travaux à réaliser, contraintes, sécurité..."/>
     <Button label="Ajouter au programme annuel" onPress={addTask}/>
    </Panel>
@@ -91,7 +91,7 @@ export default function GmaoStopsAnnualScreen(){
     <Text style={{fontSize:12,color:C.deep,fontWeight:"700"}}>Avancement : {progress}% · {Number(t.completedHours||0).toFixed(1)} h réalisées / {t.plannedHours.toFixed(1)} h prévues</Text>
     <Field label="Avancement (%)" value={String(progress)} onChangeText={v=>updateTask(t,{progress:clamp(num(v),0,100),status:num(v)>=100?"Terminée":num(v)>0?"En cours":"À faire"})} keyboardType="numeric"/>
     <Field label="Heures réalisées" value={String(t.completedHours||0)} onChangeText={v=>updateTask(t,{completedHours:num(v)})} keyboardType="decimal-pad"/>
-    <Field label="Effectif mobilisé (personnes)" value={String(t.workforce??1)} onChangeText={v=>updateTask(t,{workforce:Math.floor(num(v))})} keyboardType="number-pad"/>
+    <Field label="Effectif mobilisé (personnes)" value={String(t.workforce??1)} onChangeText={v=>updateTask(t,{workforce:Math.floor(num(v))})} keyboardType="numeric"/>
     <Field label="Remarques / causes de retard" value={t.notes||""} onChangeText={v=>updateTask(t,{notes:v})} placeholder="Ex. retard de livraison, manque de personnel..."/>
     <Picker label="Statut" value={t.status} onChange={v=>updateTask(t,{status:v as Task["status"],progress:v==="Terminée"?100:progress})} options={[{value:"À faire",label:"À faire"},{value:"En cours",label:"En cours"},{value:"Terminée",label:"Terminée"}]}/>
     <View style={{flexDirection:"row",gap:8,flexWrap:"wrap"}}><Button label="Générer OT" compact onPress={()=>generateOT(t)}/><Button label="Supprimer" compact tone="outline" onPress={()=>Alert.alert("Supprimer la tâche","Confirmer la suppression de cette tâche du programme annuel ?",[{text:"Annuler",style:"cancel"},{text:"Supprimer",style:"destructive",onPress:()=>persist(stops,tasks.filter(x=>x.id!==t.id))}])}/></View>
