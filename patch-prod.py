@@ -210,6 +210,7 @@ if "const router = useRouter();" not in s:
     s = s.replace("export default function EquipmentScreen() {", "export default function EquipmentScreen() {\\n  const router = useRouter();", 1)
 old = '<Pressable onPress={() => removeEquipment(item.id)}><Text style={{ color: C.red, fontWeight: "700", fontSize: 12 }}>Retirer</Text></Pressable>'
 new = '<Pressable onPress={() => router.push({ pathname: "/assembly", params: { equipmentId: item.id } } as any)}><Text style={{ color: C.blue, fontWeight: "700", fontSize: 12 }}>Voir sous-ensembles</Text></Pressable>' + old
+s = s.replace('<View style={{ flexDirection: "row", gap: 16 }}>', '<View style={{ flexDirection: "row", flexWrap: "wrap", justifyContent: "flex-end", rowGap: 8, columnGap: 14 }}>', 1)
 if "Voir sous-ensembles" not in s:
     if old not in s: raise SystemExit("Lien Retirer introuvable dans Parc usine")
     s = s.replace(old, new, 1)
