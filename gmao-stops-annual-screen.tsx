@@ -9,7 +9,7 @@ import type { WorkOrder } from "@/lib/gmao";
 const KEY="prodgmao.gmao-stops.v1", ARCH="prodgmao.plant-architecture.v2";
 type StopKind="Endogène"|"Exogène"|"Maintenance programmée";
 type Stop={id:string;targetId:string;kind:StopKind;date:string;hours:number;reason:string;notes:string};
-type Task={id:string;targetId:string;title:string;plannedDate:string;plannedEndDate?:string;plannedHours:number;completedHours?:number;workforce?:number;progress?:number;status:"À faire"|"En cours"|"Terminée";notes:string};
+type Task={id:string;targetId:string;title:string;plannedDate:string;plannedEndDate?:string;predecessorId?:string;plannedHours:number;completedHours?:number;workforce?:number;progress?:number;status:"À faire"|"En cours"|"Terminée";notes:string};
 type Block={id:string;name:string};
 const mkid=()=>Date.now().toString(36)+Math.random().toString(36).slice(2,7);
 const num=(v:string)=>Math.max(0,Number(v.replace(",","."))||0);
@@ -25,7 +25,7 @@ export default function GmaoStopsAnnualScreen(){
  const [stops,setStops]=useState<Stop[]>([]);
  const [tasks,setTasks]=useState<Task[]>([]);
  const [target,setTarget]=useState("plant"),[kind,setKind]=useState<StopKind>("Exogène"),[date,setDate]=useState(localDateKey()),[hours,setHours]=useState("1"),[reason,setReason]=useState(""),[newReason,setNewReason]=useState(""),[notes,setNotes]=useState("");
- const [taskTarget,setTaskTarget]=useState("plant"),[taskTitle,setTaskTitle]=useState(""),[taskDate,setTaskDate]=useState(localDateKey()),[taskEndDate,setTaskEndDate]=useState(localDateKey()),[taskHours,setTaskHours]=useState("8"),[taskNotes,setTaskNotes]=useState(""),[taskWorkforce,setTaskWorkforce]=useState("1");
+ const [taskTarget,setTaskTarget]=useState("plant"),[taskTitle,setTaskTitle]=useState(""),[taskDate,setTaskDate]=useState(localDateKey()),[taskEndDate,setTaskEndDate]=useState(localDateKey()),[predecessorId,setPredecessorId]=useState(""),[taskHours,setTaskHours]=useState("8"),[taskNotes,setTaskNotes]=useState(""),[taskWorkforce,setTaskWorkforce]=useState("1");
  const [targetSearch,setTargetSearch]=useState(""),[taskTargetSearch,setTaskTargetSearch]=useState("");
  const [section,setSection]=useState<"Arrêts"|"Entretien annuel">("Arrêts");
  useEffect(()=>{let live=true;Promise.all([AsyncStorage.getItem(KEY),AsyncStorage.getItem(ARCH)]).then(([raw,arch])=>{if(!live)return;try{if(raw){const d=JSON.parse(raw);setStops(Array.isArray(d.stops)?d.stops:[]);setTasks(Array.isArray(d.tasks)?d.tasks.map((t:Task)=>({...t,completedHours:t.completedHours??0,workforce:t.workforce??1,progress:t.progress??(t.status==="Terminée"?100:0),plannedEndDate:t.plannedEndDate||t.plannedDate})):[])}}catch{}try{if(arch){const d=JSON.parse(arch);setBlocks(Array.isArray(d.blocks)?d.blocks:[])}}catch{}}).catch(()=>undefined);return()=>{live=false}},[]);
@@ -34,7 +34,7 @@ export default function GmaoStopsAnnualScreen(){
  const filterTargets=(query:string)=>targets.filter(o=>!query.trim()||o.label.toLocaleLowerCase("fr").includes(query.trim().toLocaleLowerCase("fr")));
  const targetName=(id:string)=>id==="plant"?"Usine entière":id.startsWith("block:")?blocks.find(b=>b.id===id.slice(6))?.name||"Bloc supprimé":equipment.find(e=>e.id===id)?.name||"Équipement supprimé";
  const addStop=()=>{const motif=(reason==="__new__"?newReason:reason).trim();if(!motif||motif==="__new__"||num(hours)<=0){Alert.alert("Informations manquantes","Choisis un motif existant ou saisis un nouveau motif, puis une durée supérieure à zéro.");return}const row:Stop={id:mkid(),targetId:target,kind,date,hours:num(hours),reason:motif,notes:notes.trim()};persist([row,...stops],tasks);setReason("");setNewReason("");setNotes("");setHours("1")};
- const addTask=()=>{if(!taskTitle.trim()){Alert.alert("Tâche manquante","Saisis le nom de la tâche.");return}if(taskEndDate<taskDate){Alert.alert("Dates invalides","La fin planifiée doit être égale ou postérieure au début.");return}const row:Task={id:mkid(),targetId:taskTarget,title:taskTitle.trim(),plannedDate:taskDate,plannedEndDate:taskEndDate,plannedHours:num(taskHours),completedHours:0,workforce:Math.max(0,Math.floor(num(taskWorkforce))),progress:0,status:"À faire",notes:taskNotes.trim()};persist(stops,[row,...tasks]);setTaskTitle("");setTaskNotes("")};
+ const addTask=()=>{if(!taskTitle.trim()){Alert.alert("Tâche manquante","Saisis le nom de la tâche.");return}if(taskEndDate<taskDate){Alert.alert("Dates invalides","La fin planifiée doit être égale ou postérieure au début.");return}const row:Task={id:mkid(),targetId:taskTarget,title:taskTitle.trim(),plannedDate:taskDate,plannedEndDate:taskEndDate,predecessorId:predecessorId||undefined,plannedHours:num(taskHours),completedHours:0,workforce:Math.max(0,Math.floor(num(taskWorkforce))),progress:0,status:"À faire",notes:taskNotes.trim()};persist(stops,[row,...tasks]);setTaskTitle("");setTaskNotes("");setPredecessorId("")};
  const generateOT=(t:Task)=>{const marker="[EA_TASK_ID:"+t.id+"]";const legacyTitle="Entretien annuel – "+t.title;const existing=workOrders.find(o=>o.id==="EA-"+t.id||o.description?.includes(marker)||(o.title===legacyTitle&&o.equipmentId===t.targetId&&o.plannedDate===t.plannedDate));if(existing){if(!existing.description?.includes(marker))saveWorkOrder({...existing,description:marker+" "+(existing.description||"Tâche issue du programme d'entretien annuel.")});Alert.alert("OT déjà créé","Cette tâche possède déjà un ordre de travail : "+existing.number+". Aucun doublon n'a été créé.");return}const order:WorkOrder={id:"EA-"+t.id,number:"EA-"+t.id.slice(-8).toUpperCase(),equipmentId:t.targetId,title:legacyTitle,type:"Préventive",priority:"Haute",status:"À planifier",plannedDate:t.plannedDate,description:marker+" "+(t.notes||"Tâche issue du programme d'entretien annuel."),diagnosis:"",actionTaken:"",technician:"",laborHours:0,downtimeHours:t.plannedHours,partsCost:0,createdAt:localDateKey()};saveWorkOrder(order);Alert.alert("OT créé","Un seul OT a été créé pour cette tâche : "+order.number+".")};
  const removeStop=(id:string)=>persist(stops.filter(s=>s.id!==id),tasks);
  const updateTask=(t:Task,changes:Partial<Task>)=>{const next=tasks.map(x=>x.id===t.id?{...x,...changes}:x);persist(stops,next)};
@@ -67,6 +67,7 @@ export default function GmaoStopsAnnualScreen(){
     <Field label="Tâche à réaliser" value={taskTitle} onChangeText={setTaskTitle} placeholder="Ex. révision réducteur, contrôle structure..."/>
     <Field label="Date de début planifiée (AAAA-MM-JJ)" value={taskDate} onChangeText={v=>{setTaskDate(v);if(taskEndDate<v)setTaskEndDate(v)}}/>
     <Field label="Date de fin planifiée (AAAA-MM-JJ)" value={taskEndDate} onChangeText={setTaskEndDate}/>
+    <Picker label="Tâche précédente (liaison Gantt)" value={predecessorId} onChange={setPredecessorId} options={[{value:"",label:"Aucune · tâche indépendante"},...tasks.filter(t=>t.id!==predecessorId).map(t=>({value:t.id,label:t.title+" · "+t.plannedDate}))]}/>
     <Field label="Durée prévue (heures)" value={taskHours} onChangeText={setTaskHours} keyboardType="decimal-pad"/>
     <Field label="Effectif prévu (personnes)" value={taskWorkforce} onChangeText={setTaskWorkforce} keyboardType="numeric"/>
     <Field label="Consignes / remarques" value={taskNotes} onChangeText={setTaskNotes} placeholder="Travaux à réaliser, contraintes, sécurité..."/>
@@ -74,15 +75,32 @@ export default function GmaoStopsAnnualScreen(){
    </Panel>
    <Panel><Text style={{color:C.muted,fontSize:12}}>Programme {year}</Text><Text style={{fontSize:22,fontWeight:"800",color:C.deep}}>{done}/{annual.length} tâches terminées</Text><Text style={{fontSize:12,color:C.muted}}>Heures prévues : {annual.reduce((n,t)=>n+t.plannedHours,0).toFixed(1)} h · Heures réalisées : {annual.reduce((n,t)=>n+(t.completedHours||0),0).toFixed(1)} h</Text><Text style={{fontSize:12,color:C.muted}}>Avancement moyen : {annual.length?Math.round(annual.reduce((n,t)=>n+(t.progress??(t.status==="Terminée"?100:0)),0)/annual.length):0}%</Text></Panel>
    <Panel>
-    <SectionTitle title="Diagramme de Gantt annuel" caption="Chaque barre représente la période planifiée d'une tâche. Faites défiler horizontalement pour voir les 12 mois."/>
-    <ScrollView horizontal showsHorizontalScrollIndicator>
-     <View style={{width:ganttWidth}}>
-      <View style={{flexDirection:"row",borderBottomWidth:1,borderColor:C.line,paddingBottom:7}}>{months.map((m,i)=><Text key={m} style={{width:58,textAlign:"center",fontSize:10,color:C.muted,fontWeight:"700"}}>{m}</Text>)}</View>
-      {annual.map(t=>{const start=dateMonth(t.plannedDate),end=dateMonth(safeEnd(t));const startDay=dayOfMonth(t.plannedDate),endDay=dayOfMonth(safeEnd(t));const offset=start*58+(startDay-1)/31*58;const span=Math.max(12,(end*58+endDay/31*58)-offset);const progress=clamp(t.progress??(t.status==="Terminée"?100:0),0,100);return <View key={t.id} style={{height:42,justifyContent:"center",borderBottomWidth:1,borderColor:C.line}}><Text numberOfLines={1} style={{fontSize:9,color:C.muted,marginBottom:3}}>{t.title}</Text><View style={{height:12,backgroundColor:"#E8EFEC",borderRadius:6,overflow:"hidden"}}><View style={{position:"absolute",left:offset,width:span,height:12,backgroundColor:"#B7DCCF",borderRadius:6}}/><View style={{position:"absolute",left:offset,width:span*progress/100,height:12,backgroundColor:C.green,borderRadius:6}}/></View></View>})}
-      {!annual.length?<Text style={{padding:12,color:C.muted}}>Aucune tâche planifiée pour {year}.</Text>:null}
-     </View>
-    </ScrollView>
-    <Text style={{fontSize:10,color:C.muted}}>Vert foncé : avancement réalisé · Vert clair : durée restante planifiée.</Text>
+    <SectionTitle title="Diagramme de Gantt" caption="Échelle ajustée automatiquement à la première et à la dernière date planifiées. Les flèches indiquent les dépendances entre tâches."/>
+    {annual.length?(()=>{
+      const minMs=Math.min(...annual.map(t=>new Date(t.plannedDate+"T12:00:00").getTime()));
+      const maxMs=Math.max(...annual.map(t=>new Date(safeEnd(t)+"T12:00:00").getTime()));
+      const dayMs=86400000,spanDays=Math.max(1,Math.round((maxMs-minMs)/dayMs)+1),scale=Math.max(5,Math.min(14,320/spanDays)),timelineWidth=Math.max(320,spanDays*scale);
+      const x=(dateValue:string)=>Math.max(0,Math.round((new Date(dateValue+"T12:00:00").getTime()-minMs)/dayMs*scale));
+      const endX=(t:Task)=>x(safeEnd(t))+scale;
+      const first=new Date(minMs).toISOString().slice(0,10),last=new Date(maxMs).toISOString().slice(0,10);
+      return <><Text style={{fontSize:11,color:C.muted,marginBottom:8}}>{first} → {last} · {spanDays} jour(s)</Text>
+       <ScrollView horizontal showsHorizontalScrollIndicator>
+        <View style={{width:timelineWidth}}>
+         <View style={{flexDirection:"row",justifyContent:"space-between",borderBottomWidth:1,borderColor:C.line,paddingBottom:6}}><Text style={{fontSize:10,color:C.muted}}>{first}</Text><Text style={{fontSize:10,color:C.muted}}>{last}</Text></View>
+         {annual.map(t=>{const progress=clamp(t.progress??(t.status==="Terminée"?100:0),0,100),left=x(t.plannedDate),width=Math.max(8,endX(t)-left),predecessor=annual.find(p=>p.id===t.predecessorId),linkStart=predecessor?endX(predecessor):0,linkEnd=left;return <View key={t.id} style={{height:49,justifyContent:"center",borderBottomWidth:1,borderColor:C.line}}>
+          <Text numberOfLines={1} style={{fontSize:10,color:C.deep,marginBottom:3}}>{t.title}</Text>
+          <View style={{height:13,backgroundColor:"#E8EFEC",borderRadius:6,overflow:"hidden"}}>
+           {predecessor&&linkEnd>=linkStart?<View style={{position:"absolute",left:linkStart,width:Math.max(0,linkEnd-linkStart),top:5,height:2,backgroundColor:C.blue}}/>:null}
+           <View style={{position:"absolute",left,width,height:13,backgroundColor:"#B7DCCF",borderRadius:6}}/>
+           <View style={{position:"absolute",left,width:width*progress/100,height:13,backgroundColor:C.green,borderRadius:6}}/>
+          </View>
+          {predecessor?<Text style={{position:"absolute",right:2,top:2,fontSize:9,color:C.blue}}>← {predecessor.title}</Text>:null}
+         </View>})}
+        </View>
+       </ScrollView>
+       <Text style={{fontSize:10,color:C.muted}}>Vert foncé : avancement réalisé · Vert clair : période planifiée · Flèche : tâche précédente liée.</Text>
+      </>;
+    })():<Text style={{padding:12,color:C.muted}}>Aucune tâche planifiée pour {year}.</Text>}
    </Panel>
    {tasks.length?tasks.map(t=>{const progress=clamp(t.progress??(t.status==="Terminée"?100:0),0,100);return <Panel key={t.id}>
     <Text style={{color:C.deep,fontWeight:"800",fontSize:15}}>{t.title}</Text>
@@ -94,6 +112,7 @@ export default function GmaoStopsAnnualScreen(){
     <Field label="Effectif mobilisé (personnes)" value={String(t.workforce??1)} onChangeText={v=>updateTask(t,{workforce:Math.floor(num(v))})} keyboardType="numeric"/>
     <Field label="Remarques / causes de retard" value={t.notes||""} onChangeText={v=>updateTask(t,{notes:v})} placeholder="Ex. retard de livraison, manque de personnel..."/>
     <Picker label="Statut" value={t.status} onChange={v=>updateTask(t,{status:v as Task["status"],progress:v==="Terminée"?100:progress})} options={[{value:"À faire",label:"À faire"},{value:"En cours",label:"En cours"},{value:"Terminée",label:"Terminée"}]}/>
+    <Picker label="Tâche précédente liée" value={t.predecessorId||""} onChange={v=>updateTask(t,{predecessorId:v||undefined})} options={[{value:"",label:"Aucune · indépendante"},...tasks.filter(x=>x.id!==t.id).map(x=>({value:x.id,label:x.title+" · "+x.plannedDate}))]}/>
     <View style={{flexDirection:"row",gap:8,flexWrap:"wrap"}}><Button label="Générer OT" compact onPress={()=>generateOT(t)}/><Button label="Supprimer" compact tone="outline" onPress={()=>Alert.alert("Supprimer la tâche","Confirmer la suppression de cette tâche du programme annuel ?",[{text:"Annuler",style:"cancel"},{text:"Supprimer",style:"destructive",onPress:()=>persist(stops,tasks.filter(x=>x.id!==t.id))}])}/></View>
    </Panel>}) : <EmptyState title="Programme annuel vide" detail="Ajoute les opérations de maintenance planifiées pour l'année."/>}
   </>}
