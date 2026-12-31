@@ -27,9 +27,13 @@ export default function GmaoPerformanceScreen(){
  const from=period==="year"?year+"-01-01":year+"-"+month+"-01";
  const to=period==="year"?year+"-12-31":year+"-"+month+"-31";
  const inPeriod=(d:string)=>!!d&&d>=from&&d<=to;
- const orders=workOrders.filter(o=>inPeriod(o.failureDate||o.plannedDate||o.createdAt));
+ const inAnnualMaintenance=(o:any)=>String(o.description||"").includes("[EA_TASK_ID:")||String(o.id||"").startsWith("EA-")||String(o.title||"").startsWith("Entretien annuel");
+ const periodOrders=workOrders.filter(o=>inPeriod(o.failureDate||o.plannedDate||o.createdAt));
+ const annualOrders=periodOrders.filter(inAnnualMaintenance);
+ const orders=periodOrders.filter(o=>!inAnnualMaintenance(o));
+ const annualMaintenanceHours=annualOrders.reduce((sum,o)=>sum+h(o.downtimeHours),0);
  const periodStops=stops.filter(s=>inPeriod(s.date));
- const days=new Set([...production.filter(p=>inPeriod(p.date)).map(p=>p.date),...orders.filter(o=>h(o.downtimeHours)>0).map(o=>(o.failureDate||o.plannedDate||o.createdAt).slice(0,10)),...periodStops.map(s=>s.date)]).size;
+ const days=new Set([...production.filter(p=>inPeriod(p.date)).map(p=>p.date),...periodStops.map(s=>s.date)]).size;
  const base=days*24;
  const stopKind=(o:any)=>o.stopKind==="Exogène"?"Exogène":o.stopKind==="Endogène"?"Endogène":o.type==="Corrective"?"Endogène":null;
  const independentIds=new Set(links.filter(l=>l.mode==="Indépendant").flatMap(l=>[l.from,l.to]));
@@ -44,7 +48,7 @@ export default function GmaoPerformanceScreen(){
   }));
   const endo=rows.filter(o=>stopKind(o)==="Endogène").reduce((n,o)=>n+h(o.downtimeHours),0)+localStops.filter(st=>st.kind==="Endogène").reduce((n,st)=>n+h(st.hours),0);
   const exo=rows.filter(o=>stopKind(o)==="Exogène").reduce((n,o)=>n+h(o.downtimeHours),0)+localStops.filter(st=>st.kind==="Exogène").reduce((n,st)=>n+h(st.hours),0);
-  const failures=rows.filter(o=>o.type==="Corrective");
+  const failures=rows.filter(o=>o.type==="Corrective"&&stopKind(o)==="Endogène");
   const planned=localStops.filter(st=>st.kind==="Maintenance programmée").reduce((n,st)=>n+h(st.hours),0);
   const downtime=endo+exo;
   const available=Math.max(0,base-endo),run=Math.max(0,base-endo-exo);
@@ -52,7 +56,7 @@ export default function GmaoPerformanceScreen(){
   const typeRows=[...localStops.map(st=>({type:st.reason.trim()||"Motif non précisé",hours:h(st.hours)})),...failures.map(o=>({type:(o.failureType||"Motif non précisé").trim(),hours:h(o.downtimeHours)}))];
   const stopTypes:StopTypeStat[]=[...new Set(typeRows.map(r=>r.type))].map(type=>({type,count:typeRows.filter(r=>r.type===type).length,hours:typeRows.filter(r=>r.type===type).reduce((n,r)=>n+r.hours,0)})).sort((a,b)=>b.count-a.count||b.hours-a.hours);
   const failureTypes=[...new Set(failures.map(o=>(o.failureType||"Non classée").trim()).filter(Boolean))].map(type=>({type,count:failures.filter(o=>(o.failureType||"Non classée").trim()===type).length}));
-  return {endo,exo,planned,available,run,availability:pct(available,base),utilization:pct(run,available),absolute:pct(run,base),count,mtbo:count?base/count:null,mtbf:count?run/count:null,mttr:failureCount?failures.reduce((n,o)=>n+h(o.downtimeHours),0)/failureCount:null,downtime,failureTypes,stopTypes};
+  return {endo,exo,planned,annualMaintenance:annualMaintenanceHours,available,run,availability:pct(available,base),utilization:pct(run,available),absolute:pct(run,base),count,mtbo:count?base/count:null,mtbf:count?run/count:null,mttr:failureCount?failures.reduce((n,o)=>n+h(o.downtimeHours),0)/failureCount:null,downtime,failureTypes,stopTypes};
  };
  const blockRows=blocks.map(block=>({block,metrics:calc(o=>!independentIds.has("equipment:"+o.equipmentId)&&!independentIds.has(o.equipmentId)&&(o.equipmentId==="block:"+block.id||blockForEquipment(o.equipmentId).includes(block.id)),"block:"+block.id)}));
  const equipmentRows=equipment.map(item=>({item,metrics:calc(o=>o.equipmentId===item.id||o.equipmentId.startsWith("block:")&&blockForEquipment(item.id).includes(o.equipmentId.slice(6)),item.id)}));
@@ -81,7 +85,7 @@ export default function GmaoPerformanceScreen(){
   const weights=items.map(m=>m.mtbf&&m.mtbf>0?1/m.mtbf:0),weightSum=weights.reduce((a,b)=>a+b,0);
   const mttr=weightSum>0?items.reduce((n,m,i)=>n+(m.mttr??0)*weights[i],0)/weightSum:null;
   const count=items.reduce((total,item)=>total+Math.trunc(item.count),0);
-  return {endo:Math.max(0,base-available),exo:Math.max(0,available-run),planned:items.reduce((n,m)=>n+(m.planned||0),0),available,run,availability,utilization:pct(run,available),absolute,count,mtbo,mtbf,mttr,downtime:Math.max(0,base-run),failureTypes:aggregateFailureTypes(items),stopTypes:aggregateStopTypes(items)};
+  return {endo:Math.max(0,base-available),exo:Math.max(0,available-run),planned:items.reduce((n,m)=>n+(m.planned||0),0),annualMaintenance:items.reduce((n,m)=>n+(m.annualMaintenance||0),0),available,run,availability,utilization:pct(run,available),absolute,count,mtbo,mtbf,mttr,downtime:Math.max(0,base-run),failureTypes:aggregateFailureTypes(items),stopTypes:aggregateStopTypes(items)};
  };
  const parallelGroups: string[][]=[];
  const parallelEdges=links.filter(l=>l.mode==="Parallèle");
@@ -113,7 +117,8 @@ export default function GmaoPerformanceScreen(){
   {stat("MTTR",fmt(m.mttr),"h")}
   {stat("Arrêts endogènes",m.endo.toFixed(1),"h")}
   {stat("Arrêts exogènes",m.exo.toFixed(1),"h")}
-  {stat("Maintenance programmée",(m.planned||0).toFixed(1),"h")}
+  {stat("Maintenance programmée (journal)",(m.planned||0).toFixed(1),"h")}
+  {stat("Entretien annuel (hors calcul)",(m.annualMaintenance||0).toFixed(1),"h")}
   {stat("Heures de marche",m.run.toFixed(1),"h")}
   {stat("Heures disponibles",m.available.toFixed(1),"h")}
   {stat("Disponibilité",fmt(m.availability),"%")}
@@ -122,7 +127,7 @@ export default function GmaoPerformanceScreen(){
  </View>;
  const scopeCard=(title:string,subtitle:string,m:ReturnType<typeof calc>,key:string)=><Panel key={key}><SectionTitle title={title} caption={subtitle}/>{stats(m)}{m.stopTypes.length?<View style={{marginTop:10,gap:5}}><Text style={{color:C.deep,fontWeight:"700",fontSize:12}}>Statistiques par type d’arrêt</Text>{m.stopTypes.map(f=><Text key={f.type} style={{color:C.muted,fontSize:12}}>{f.type} : {f.count} arrêt(s) · {f.hours.toFixed(1)} h</Text>)}</View>:null}{m.failureTypes.length?<View style={{marginTop:10,gap:5}}><Text style={{color:C.deep,fontWeight:"700",fontSize:12}}>Détail des pannes correctives</Text>{m.failureTypes.map(f=><Text key={f.type} style={{color:C.muted,fontSize:12}}>{f.type} : {f.count} panne(s)</Text>)}</View>:null}</Panel>;
  return <View style={{gap:12}}>
-  <SectionTitle title="Fiabilité, disponibilité et utilisation" caption="Indicateurs calculés à partir des OT, du journal des arrêts et des jours saisis. Les arrêts de maintenance programmée restent suivis séparément."/>
+  <SectionTitle title="Fiabilité, disponibilité et utilisation" caption="Indicateurs calculés à partir des OT, du journal des arrêts et des jours saisis. Les heures des OT d’entretien annuel sont affichées séparément et exclues de la base mensuelle, des arrêts endogènes et exogènes."/>
   <Picker value={period} onChange={setPeriod} options={[{value:"month",label:"Mensuel"},{value:"year",label:"Annuel"}]}/>
   <Picker label="Classer par" value={sort} onChange={setSort} options={[{value:"breakdowns",label:"Nombre de pannes · décroissant"},{value:"downtime",label:"Heures d’arrêt · décroissant"},{value:"availability",label:"Disponibilité · croissant"},{value:"mtbo",label:"MTBO · croissant"},{value:"mtbf",label:"MTBF · croissant"},{value:"mttr",label:"MTTR · décroissant"},{value:"utilization",label:"Utilisation absolue · croissant"}]}/>
   <Field label="Année" value={year} onChangeText={v=>{if(/^\d{4}$/.test(v))setDate(v+"-"+month)}} keyboardType="numeric" placeholder="AAAA"/>
