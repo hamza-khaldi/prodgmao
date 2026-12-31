@@ -256,19 +256,27 @@ ui = Path("components/gmao-ui.tsx")
 if not ui.exists():
     raise SystemExit("Composant UI introuvable: components/gmao-ui.tsx")
 u = ui.read_text()
-# Normalize React Native imports after the dropdown component was introduced.
-import re
-def clean_safe_area(match):
-    names = [name.strip() for name in match.group(1).split(",") if name.strip() and name.strip() not in {"Pressable", "View", "Text"}]
-    return ("import { " + ", ".join(names) + ' } from "react-native-safe-area-context";') if names else ""
-u = re.sub(r"import\s+\{([^}]+)\}\s+from\s+[\x27\x22]react-native-safe-area-context[\x27\x22];?", clean_safe_area, u)
-rn = re.search(r"import\s+\{([^}]+)\}\s+from\s+[\x27\x22]react-native[\x27\x22];?", u)
-if rn:
-    names = list(dict.fromkeys([name.strip() for name in rn.group(1).split(",") if name.strip()] + ["Pressable", "Text", "View"]))
-    u = u[:rn.start()] + 'import { ' + ", ".join(names) + ' } from "react-native";' + u[rn.end():]
-else:
-    u = 'import { Pressable, Text, View } from "react-native";\n' + u
-u = re.sub(r"\(\{\s*pressed\s*\}\)\s*=>", r"({ pressed }: { pressed: boolean }) =>", u)
+# Normalize React Native imports deterministically; do not mix native components with safe-area exports.
+source_lines = u.splitlines()
+safe_area_kept = False
+native_names = []
+other_lines = []
+for line in source_lines:
+    if "from \"react-native-safe-area-context\"" in line or "from 'react-native-safe-area-context'" in line:
+        if not safe_area_kept:
+            other_lines.append('import { useSafeAreaInsets } from "react-native-safe-area-context";')
+            safe_area_kept = True
+        continue
+    if ("from \"react-native\"" in line or "from 'react-native'" in line) and line.lstrip().startswith("import"):
+        left = line.find("{")
+        right = line.find("}", left + 1)
+        if left >= 0 and right > left:
+            native_names.extend([name.strip() for name in line[left + 1:right].split(",") if name.strip()])
+            continue
+    other_lines.append(line)
+native_names = list(dict.fromkeys(native_names + ["Pressable", "Text", "View"]))
+other_lines.insert(1, 'import { ' + ", ".join(native_names) + ' } from "react-native";')
+u = "\\n".join(other_lines) + "\\n"
 if "export function DropdownPicker" not in u:
     u += '''
 
