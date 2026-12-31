@@ -220,18 +220,29 @@ p.write_text(s)
 p = Path("app/assembly.tsx")
 s = p.read_text()
 if 'useLocalSearchParams' not in s:
-    s = s.replace('import React, { useMemo, useState } from "react";', 'import React, { useEffect, useMemo, useState } from "react";\\nimport { useLocalSearchParams } from "expo-router";', 1)
-    s = s.replace('import React, { useMemo, useState } from "react";', 'import React, { useEffect, useMemo, useState } from "react";', 1)
-elif 'useEffect' not in s.splitlines()[0]:
-    s = s.replace('import React, { useMemo, useState } from "react";', 'import React, { useEffect, useMemo, useState } from "react";', 1)
+    lines = s.splitlines()
+    for index, line in enumerate(lines):
+        if line.startswith("import React,"):
+            line = line.replace("{ useMemo, useState }", "{ useEffect, useMemo, useState }")
+            lines[index] = line
+            lines.insert(index + 1, 'import { useLocalSearchParams } from "expo-router";')
+            break
+    s = "\n".join(lines) + "\n"
+elif "useEffect" not in s.splitlines()[0]:
+    s = s.replace("import React, { useMemo, useState } from \"react\";", "import React, { useEffect, useMemo, useState } from \"react\";", 1)
 if "const routeParams = useLocalSearchParams" not in s:
-    s = re.sub(r'(export default function [^{]+\\{)', r'\\1\\n  const routeParams = useLocalSearchParams<{ equipmentId?: string }>();', s, count=1)
+    lines = s.splitlines()
+    for index, line in enumerate(lines):
+        if line.startswith("export default function "):
+            lines.insert(index + 1, "  const routeParams = useLocalSearchParams<{ equipmentId?: string }>();")
+            break
+    s = "\n".join(lines) + "\n"
 if "routeParams.equipmentId" not in s:
     lines = s.splitlines()
     inserted = False
     for index, line in enumerate(lines):
         if "const [assetId, setAssetId]" in line:
-            lines.insert(index + 1, '  useEffect(() => { if (routeParams.equipmentId) setAssetId(routeParams.equipmentId); }, [routeParams.equipmentId]);')
+            lines.insert(index + 1, "  useEffect(() => { if (routeParams.equipmentId) setAssetId(routeParams.equipmentId); }, [routeParams.equipmentId]);")
             inserted = True
             break
     if not inserted: raise SystemExit("État de l'équipement parent introuvable dans Ensembles & composants")
