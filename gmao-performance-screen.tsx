@@ -22,7 +22,7 @@ export default function GmaoPerformanceScreen(){
  const [sort,setSort]=useState("breakdowns");
  const [period,setPeriod]=useState<"month"|"year">("month");
  const [date,setDate]=useState(new Date().toISOString().slice(0,7));
- useEffect(()=>{let live=true;Promise.all([AsyncStorage.getItem(ARCH_KEY),AsyncStorage.getItem("prodgmao.gmao-stops.v1")]).then(([raw,stopRaw])=>{if(!live)return;if(raw){try{const parsed=JSON.parse(raw);setBlocks(Array.isArray(parsed.blocks)?parsed.blocks:[]);setLinks(Array.isArray(parsed.links)?parsed.links:[])}catch{}}if(stopRaw){try{const parsed=JSON.parse(stopRaw);setStops(Array.isArray(parsed.stops)?parsed.stops:[])}catch{}}}).catch(()=>undefined);return()=>{live=false}},[]);
+ useEffect(()=>{let live=true;Promise.all([AsyncStorage.getItem(ARCH_KEY),AsyncStorage.getItem("prodgmao.gmao-stops.v1")]).then(([raw,stopRaw])=>{if(!live)return;if(raw){try{const parsed=JSON.parse(raw);setBlocks(Array.isArray(parsed.blocks)?parsed.blocks:[]);setLinks(Array.isArray(parsed.links)?parsed.links:[])}catch{}}if(stopRaw){try{const parsed=JSON.parse(stopRaw);setStops(Array.isArray(parsed.stops)?parsed.stops.map((item:StopRecord)=>({...item,kind:item.kind==="Maintenance programmée"?"Endogène":item.kind})):[])}catch{}}}).catch(()=>undefined);return()=>{live=false}},[]);
  const year=date.slice(0,4),month=date.slice(5,7);
  const from=period==="year"?year+"-01-01":year+"-"+month+"-01";
  const to=period==="year"?year+"-12-31":year+"-"+month+"-31";
