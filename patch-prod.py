@@ -276,7 +276,7 @@ for line in source_lines:
     other_lines.append(line)
 native_names = list(dict.fromkeys(native_names + ["Pressable", "Text", "View"]))
 other_lines.insert(1, 'import { ' + ", ".join(native_names) + ' } from "react-native";')
-u = "\\n".join(other_lines) + "\\n"
+u = "\n".join(other_lines) + "\n"
 if "export function DropdownPicker" not in u:
     u += '''
 
