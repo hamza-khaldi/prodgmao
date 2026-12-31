@@ -296,13 +296,16 @@ export function DropdownPicker({ label, value, onChange, options }: { label?: st
         raise SystemExit("React doit être importé")
     ui.write_text(u)
 
-import re
 for p in Path(".").rglob("*.tsx"):
     if p == ui:
         continue
     s = p.read_text()
-    if '<Picker' not in s or '@/components/gmao-ui' not in s:
+    if "<Picker" not in s or '@/components/gmao-ui' not in s:
         continue
-    s = re.sub(r'(<\\/?)Picker(?=[\\s>])', r'\\1DropdownPicker', s)
-    s = re.sub(r'(?<=\\{)([^}]*?)\\bPicker\\b', lambda m: m.group(0).replace("Picker", "DropdownPicker"), s, count=1)
+    lines = s.splitlines()
+    for index, line in enumerate(lines):
+        if line.startswith("import ") and "@/components/gmao-ui" in line:
+            lines[index] = line.replace("Picker", "DropdownPicker")
+    s = "\n".join(lines) + "\n"
+    s = s.replace("<Picker", "<DropdownPicker").replace("</Picker", "</DropdownPicker")
     p.write_text(s)
