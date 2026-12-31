@@ -5,7 +5,7 @@ import { useGmao } from "@/lib/gmao-store";
 import { C, Field, Panel, Picker, SectionTitle, Stat } from "@/components/gmao-ui";
 
 type Block={id:string;name:string;kind?:string;equipmentIds?:string[]};
-type Link={id:string;from:string;to:string;mode:"Série"|"Parallèle"};
+type Link={id:string;from:string;to:string;mode:"Série"|"Parallèle"|"Indépendant"};
 type StopRecord={id:string;targetId:string;kind:"Endogène"|"Exogène"|"Maintenance programmée";date:string;hours:number;reason:string};
 type StopTypeStat={type:string;count:number;hours:number};
 const ARCH_KEY="prodgmao.plant-architecture.v2";
@@ -53,7 +53,8 @@ export default function GmaoPerformanceScreen(){
   const failureTypes=[...new Set(failures.map(o=>(o.failureType||"Non classée").trim()).filter(Boolean))].map(type=>({type,count:failures.filter(o=>(o.failureType||"Non classée").trim()===type).length}));
   return {endo,exo,planned,available,run,availability:pct(available,base),utilization:pct(run,available),absolute:pct(run,base),count,mtbo:count?base/count:null,mtbf:count?run/count:null,mttr:count?failures.reduce((n,o)=>n+h(o.downtimeHours),0)/count:null,downtime,failureTypes,stopTypes};
  };
- const blockRows=blocks.map(block=>({block,metrics:calc(o=>o.equipmentId==="block:"+block.id||blockForEquipment(o.equipmentId).includes(block.id),"block:"+block.id)}));
+ const independentIds=new Set(links.filter(l=>l.mode==="Indépendant").flatMap(l=>[l.from,l.to]));
+ const blockRows=blocks.map(block=>({block,metrics:calc(o=>!independentIds.has("equipment:"+o.equipmentId)&&!independentIds.has(o.equipmentId)&&(o.equipmentId==="block:"+block.id||blockForEquipment(o.equipmentId).includes(block.id)),"block:"+block.id)}));
  const equipmentRows=equipment.map(item=>({item,metrics:calc(o=>o.equipmentId===item.id||o.equipmentId.startsWith("block:")&&blockForEquipment(item.id).includes(o.equipmentId.slice(6)),item.id)}));
  type Metrics=ReturnType<typeof calc>;
  const parallelMean=(values:(number|null)[])=>{
@@ -96,12 +97,12 @@ export default function GmaoPerformanceScreen(){
  const consumed=new Set<string>();
  const systemParts:Metrics[]=[];
  for(const group of parallelGroups){const rows=blockRows.filter(x=>group.includes(x.block.id));if(rows.length>1){rows.forEach(x=>consumed.add(x.block.id));systemParts.push(combine(rows.map(x=>x.metrics),"Parallèle"))}}
- for(const row of blockRows)if(!consumed.has(row.block.id))systemParts.push(row.metrics);
+ for(const row of blockRows)if(!consumed.has(row.block.id)&&!independentIds.has(row.block.id))systemParts.push(row.metrics);
  const plantDirect=calc(o=>o.equipmentId==="plant");
- const plantAll=calc(()=>true);
+ const plantAll=calc(o=>o.equipmentId==="plant");
  const plantTopology=systemParts.length?combine(plantDirect.count||plantDirect.endo||plantDirect.exo||plantDirect.planned?[...systemParts,plantDirect]:systemParts,"Série"):plantAll;
  // Compter les OT correctifs réels : un nombre de pannes est entier, jamais reconstitué depuis un taux.
- const plant={...plantTopology,count:plantAll.count,mtbo:plantAll.count>0?base/plantAll.count:null,mtbf:plantAll.count>0?plantTopology.run/plantAll.count:null,mttr:plantAll.mttr,failureTypes:plantAll.failureTypes};
+ const plant={...plantTopology,count:plantTopology.count,mtbo:plantTopology.count>0?base/plantTopology.count:null,mtbf:plantTopology.count>0?plantTopology.run/plantTopology.count:null};
  const sortMetric=(a:ReturnType<typeof calc>,b:ReturnType<typeof calc>,key:string)=>{const av=key==="breakdowns"?a.count:key==="downtime"?a.downtime:key==="availability"?a.availability??-1:key==="mtbo"?a.mtbo??-1:key==="mtbf"?a.mtbf??-1:key==="mttr"?a.mttr??-1:a.absolute??-1;const bv=key==="breakdowns"?b.count:key==="downtime"?b.downtime:key==="availability"?b.availability??-1:key==="mtbo"?b.mtbo??-1:key==="mtbf"?b.mtbf??-1:key==="mttr"?b.mttr??-1:b.absolute??-1;return key==="breakdowns"||key==="downtime"||key==="mttr"?bv-av:av-bv};
 
  const stat=(label:string,value:string,unit?:string)=><View style={{width:"48%",minWidth:128}}><Stat label={label} value={value} unit={unit}/></View>;
