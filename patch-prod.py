@@ -249,3 +249,60 @@ if "routeParams.equipmentId" not in s:
     if not inserted: raise SystemExit("État de l'équipement parent introuvable dans Ensembles & composants")
     s = "\n".join(lines) + "\n"
 p.write_text(s)
+
+
+# Convert chip-style pickers throughout the app into compact expandable dropdown fields.
+ui = Path("components/gmao-ui.tsx")
+if not ui.exists():
+    raise SystemExit("Composant UI introuvable: components/gmao-ui.tsx")
+u = ui.read_text()
+if "export function DropdownPicker" not in u:
+    u += '''
+
+export function DropdownPicker({ label, value, onChange, options }: { label?: string; value: string; onChange: (value: string) => void; options: { value: string; label: string }[] }) {
+  const [expanded, setExpanded] = React.useState(false);
+  const selected = options.find((option) => option.value === value);
+  return (
+    <View style={{ gap: 6 }}>
+      {label ? <Text style={{ color: C.deep, fontSize: 13, fontWeight: "700" }}>{label}</Text> : null}
+      <Pressable accessibilityRole="button" accessibilityState={{ expanded }} onPress={() => setExpanded((current) => !current)} style={{ minHeight: 48, borderWidth: 1, borderColor: expanded ? C.green : C.line, borderRadius: 11, paddingHorizontal: 13, paddingVertical: 11, backgroundColor: C.white, flexDirection: "row", alignItems: "center", justifyContent: "space-between", gap: 10 }}>
+        <Text numberOfLines={2} style={{ color: selected ? C.deep : C.muted, fontSize: 14, flex: 1 }}>{selected?.label || "Sélectionner…"}</Text>
+        <Text style={{ color: C.green, fontSize: 17, fontWeight: "800" }}>{expanded ? "⌃" : "⌄"}</Text>
+      </Pressable>
+      {expanded ? <View style={{ borderWidth: 1, borderColor: C.line, borderRadius: 10, backgroundColor: C.white, overflow: "hidden" }}>
+        {options.map((option) => <Pressable key={option.value} onPress={() => { onChange(option.value); setExpanded(false); }} style={{ minHeight: 43, paddingHorizontal: 13, paddingVertical: 10, borderBottomWidth: 1, borderBottomColor: C.line, backgroundColor: option.value === value ? C.pale : C.white }}>
+          <Text style={{ color: option.value === value ? C.green : C.deep, fontSize: 13, fontWeight: option.value === value ? "800" : "500" }}>{option.label}</Text>
+        </Pressable>)}
+      </View> : null}
+    </View>
+  );
+}
+'''
+    if "import React" not in u:
+        raise SystemExit("Import React introuvable dans gmao-ui.tsx")
+    if "from 'react'" in u:
+        u = u.replace("import React", "import React", 1)
+    if "import { Pressable, Text, View } from 'react-native';" not in u and 'import { Pressable, Text, View } from "react-native";' not in u:
+        lines = u.splitlines()
+        for i, line in enumerate(lines):
+            if line.startswith("import {") and "react-native" in line:
+                if "Pressable" not in line: line = line.replace("{", "{ Pressable,")
+                if "Text" not in line: line = line.replace("{ Pressable,", "{ Pressable, Text,")
+                if "View" not in line: line = line.replace("{ Pressable,", "{ Pressable, View,")
+                lines[i] = line
+                break
+        u = "\n".join(lines) + "\n"
+    if "React.useState" in u and "import React" not in u:
+        raise SystemExit("React doit être importé")
+    ui.write_text(u)
+
+import re
+for p in Path(".").rglob("*.tsx"):
+    if p == ui:
+        continue
+    s = p.read_text()
+    if '<Picker' not in s or '@/components/gmao-ui' not in s:
+        continue
+    s = re.sub(r'(<\\/?)(Picker)(?=[\\s>])', r'\\1DropdownPicker', s)
+    s = re.sub(r'(?<=\\{)([^}]*?)\\bPicker\\b', lambda m: m.group(0).replace("Picker", "DropdownPicker"), s, count=1)
+    p.write_text(s)
