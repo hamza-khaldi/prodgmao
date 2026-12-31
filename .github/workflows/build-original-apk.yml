@@ -182,12 +182,11 @@ jobs:
           s, count = re.subn(r'import \{([^}]+)\} from "@/components/gmao-ui";', add_combo_import, s, count=1)
           if count != 1:
               raise SystemExit("Cannot locate gmao-ui import in maintenance.tsx")
-          old = '''<Field label="Rechercher un équipement ou un bloc" value={assetSearch} onChangeText={setAssetSearch} placeholder="Nom, repère ou bloc…" />
-                <Picker label="Équipement ou bloc concerné *" value={order.equipmentId} onChange={(equipmentId) => setOrderField("equipmentId", equipmentId)} options={orderAssetOptions.filter((option) => !assetSearch.trim() || option.label.toLocaleLowerCase("fr").includes(assetSearch.trim().toLocaleLowerCase("fr")))} />'''
+          pattern = r'<Field label="Rechercher un équipement ou un bloc".*?<Picker label="Équipement ou bloc concerné \\*".*?/>'
           new = '''<ComboField label="Équipement ou bloc concerné *" value={assetSearch || (orderAssetOptions.find((option) => option.value === order.equipmentId)?.label ?? "")} onChangeText={(value) => { setAssetSearch(value); const selected = orderAssetOptions.find((option) => option.label === value); if (selected) setOrderField("equipmentId", selected.value); }} options={orderAssetOptions.map((option) => option.label)} placeholder="Rechercher usine, convoyeur, crible, repère…" />'''
-          if old not in s:
-              raise SystemExit("Cannot locate OT equipment Picker to replace with ComboField")
-          s = s.replace(old, new, 1)
+          s, count = re.subn(pattern, lambda _: new, s, count=1, flags=re.S)
+          if count != 1:
+              raise SystemExit("Cannot locate OT equipment selector after previous workflow changes")
           p.write_text(s)
           PY
 
