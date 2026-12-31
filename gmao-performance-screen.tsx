@@ -48,11 +48,11 @@ export default function GmaoPerformanceScreen(){
   const planned=localStops.filter(st=>st.kind==="Maintenance programmée").reduce((n,st)=>n+h(st.hours),0);
   const downtime=endo+exo;
   const available=Math.max(0,base-endo),run=Math.max(0,base-endo-exo);
-  const count=failures.length;
+  const failureCount=failures.length;const count=failureCount+localStops.filter(st=>st.kind==="Endogène"||st.kind==="Exogène").length;
   const typeRows=[...localStops.map(st=>({type:st.reason.trim()||"Motif non précisé",hours:h(st.hours)})),...failures.map(o=>({type:(o.failureType||"Motif non précisé").trim(),hours:h(o.downtimeHours)}))];
   const stopTypes:StopTypeStat[]=[...new Set(typeRows.map(r=>r.type))].map(type=>({type,count:typeRows.filter(r=>r.type===type).length,hours:typeRows.filter(r=>r.type===type).reduce((n,r)=>n+r.hours,0)})).sort((a,b)=>b.count-a.count||b.hours-a.hours);
   const failureTypes=[...new Set(failures.map(o=>(o.failureType||"Non classée").trim()).filter(Boolean))].map(type=>({type,count:failures.filter(o=>(o.failureType||"Non classée").trim()===type).length}));
-  return {endo,exo,planned,available,run,availability:pct(available,base),utilization:pct(run,available),absolute:pct(run,base),count,mtbo:count?base/count:null,mtbf:count?run/count:null,mttr:count?failures.reduce((n,o)=>n+h(o.downtimeHours),0)/count:null,downtime,failureTypes,stopTypes};
+  return {endo,exo,planned,available,run,availability:pct(available,base),utilization:pct(run,available),absolute:pct(run,base),count,mtbo:count?base/count:null,mtbf:count?run/count:null,mttr:failureCount?failures.reduce((n,o)=>n+h(o.downtimeHours),0)/failureCount:null,downtime,failureTypes,stopTypes};
  };
  const blockRows=blocks.map(block=>({block,metrics:calc(o=>!independentIds.has("equipment:"+o.equipmentId)&&!independentIds.has(o.equipmentId)&&(o.equipmentId==="block:"+block.id||blockForEquipment(o.equipmentId).includes(block.id)),"block:"+block.id)}));
  const equipmentRows=equipment.map(item=>({item,metrics:calc(o=>o.equipmentId===item.id||o.equipmentId.startsWith("block:")&&blockForEquipment(item.id).includes(o.equipmentId.slice(6)),item.id)}));
@@ -107,7 +107,7 @@ export default function GmaoPerformanceScreen(){
 
  const stat=(label:string,value:string,unit?:string)=><View style={{width:"48%",minWidth:128}}><Stat label={label} value={value} unit={unit}/></View>;
  const stats=(m:ReturnType<typeof calc>)=><View style={{flexDirection:"row",flexWrap:"wrap",justifyContent:"space-between",rowGap:9,columnGap:6}}>
-  {stat("Nombre de pannes",String(m.count))}
+  {stat("Nombre d’arrêts (endo + exo)",String(m.count))}
   {stat("MTBO",fmt(m.mtbo),"h")}
   {stat("MTBF",fmt(m.mtbf),"h")}
   {stat("MTTR",fmt(m.mttr),"h")}
