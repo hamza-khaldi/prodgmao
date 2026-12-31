@@ -3,7 +3,7 @@ import { Alert, Pressable, ScrollView, Text, View } from "react-native";
 import AsyncStorage from "@react-native-async-storage/async-storage";
 import { useGmao } from "@/lib/gmao-store";
 import { localDateKey } from "@/lib/gmao";
-import { C, Button, EmptyState, Field, Panel, Picker, SectionTitle } from "@/components/gmao-ui";
+import { C, Button, ComboField, EmptyState, Field, Panel, Picker, SectionTitle } from "@/components/gmao-ui";
 import type { WorkOrder } from "@/lib/gmao";
 
 const KEY="prodgmao.gmao-stops.v1", ARCH="prodgmao.plant-architecture.v2";
@@ -24,11 +24,11 @@ export default function GmaoStopsAnnualScreen(){
  const [blocks,setBlocks]=useState<Block[]>([]);
  const [stops,setStops]=useState<Stop[]>([]);
  const [tasks,setTasks]=useState<Task[]>([]);
- const [target,setTarget]=useState("plant"),[kind,setKind]=useState<StopKind>("Exogène"),[date,setDate]=useState(localDateKey()),[hours,setHours]=useState("1"),[reason,setReason]=useState(""),[newReason,setNewReason]=useState(""),[notes,setNotes]=useState("");
+ const [target,setTarget]=useState("plant"),[kind,setKind]=useState<StopKind>("Endogène"),[date,setDate]=useState(localDateKey()),[hours,setHours]=useState("1"),[reason,setReason]=useState(""),[newReason,setNewReason]=useState(""),[notes,setNotes]=useState("");
  const [taskTarget,setTaskTarget]=useState("plant"),[taskTitle,setTaskTitle]=useState(""),[taskDate,setTaskDate]=useState(localDateKey()),[taskEndDate,setTaskEndDate]=useState(localDateKey()),[predecessorId,setPredecessorId]=useState(""),[taskHours,setTaskHours]=useState("8"),[taskNotes,setTaskNotes]=useState(""),[taskWorkforce,setTaskWorkforce]=useState("1");
  const [targetSearch,setTargetSearch]=useState(""),[taskTargetSearch,setTaskTargetSearch]=useState("");
  const [section,setSection]=useState<"Arrêts"|"Entretien annuel">("Arrêts");
- useEffect(()=>{let live=true;Promise.all([AsyncStorage.getItem(KEY),AsyncStorage.getItem(ARCH)]).then(([raw,arch])=>{if(!live)return;try{if(raw){const d=JSON.parse(raw);setStops(Array.isArray(d.stops)?d.stops:[]);setTasks(Array.isArray(d.tasks)?d.tasks.map((t:Task)=>({...t,completedHours:t.completedHours??0,workforce:t.workforce??1,progress:t.progress??(t.status==="Terminée"?100:0),plannedEndDate:t.plannedEndDate||t.plannedDate})):[])}}catch{}try{if(arch){const d=JSON.parse(arch);setBlocks(Array.isArray(d.blocks)?d.blocks:[])}}catch{}}).catch(()=>undefined);return()=>{live=false}},[]);
+ useEffect(()=>{let live=true;Promise.all([AsyncStorage.getItem(KEY),AsyncStorage.getItem(ARCH)]).then(([raw,arch])=>{if(!live)return;try{if(raw){const d=JSON.parse(raw);setStops(Array.isArray(d.stops)?d.stops.map((item:Stop)=>({...item,kind:item.kind==="Maintenance programmée"?"Endogène":item.kind})):[]);setTasks(Array.isArray(d.tasks)?d.tasks.map((t:Task)=>({...t,completedHours:t.completedHours??0,workforce:t.workforce??1,progress:t.progress??(t.status==="Terminée"?100:0),plannedEndDate:t.plannedEndDate||t.plannedDate})):[])}}catch{}try{if(arch){const d=JSON.parse(arch);setBlocks(Array.isArray(d.blocks)?d.blocks:[])}}catch{}}).catch(()=>undefined);return()=>{live=false}},[]);
  const persist=(nextStops:Stop[],nextTasks:Task[])=>{setStops(nextStops);setTasks(nextTasks);AsyncStorage.setItem(KEY,JSON.stringify({stops:nextStops,tasks:nextTasks})).catch(()=>Alert.alert("Erreur","Impossible d'enregistrer localement."))};
  const targets=useMemo(()=>[{value:"plant",label:"Usine entière"},...blocks.map(b=>({value:"block:"+b.id,label:"Bloc · "+b.name})),...equipment.map(e=>({value:e.id,label:"Équipement · "+(e.code?e.code+" · ":"")+e.name}))],[blocks,equipment]);
  const filterTargets=(query:string)=>targets.filter(o=>!query.trim()||o.label.toLocaleLowerCase("fr").includes(query.trim().toLocaleLowerCase("fr")));
@@ -56,23 +56,21 @@ export default function GmaoStopsAnnualScreen(){
    <SectionTitle title="Journal des arrêts indépendants" caption="Enregistre les arrêts sans créer d'ordre de travail. Les heures sont affectées à l'équipement, au bloc ou à l'usine."/>
    <Panel>
     <Text style={{color:C.deep,fontWeight:"800",fontSize:14}}>Nouvel arrêt</Text>
-    <Field label="Rechercher un équipement ou un bloc" value={targetSearch} onChangeText={setTargetSearch} placeholder="Nom, repère ou bloc…"/>
-    <Picker label="Périmètre concerné" value={target} onChange={setTarget} options={filterTargets(targetSearch)}/>
-    <Picker label="Classification" value={kind} onChange={v=>setKind(v as StopKind)} options={[{value:"Endogène",label:"Endogène · panne interne"},{value:"Exogène",label:"Exogène · cause externe"},{value:"Maintenance programmée",label:"Maintenance programmée"}]}/>
+    <ComboField label="Périmètre concerné" value={targetSearch||targetName(target)} onChangeText={value=>{setTargetSearch(value);const found=targets.find(option=>option.label===value);if(found)setTarget(found.value)}} options={targets.map(option=>option.label)} placeholder="Rechercher usine, bloc, équipement, repère…"/>
+    <Picker label="Classification" value={kind} onChange={v=>setKind(v as StopKind)} options={[{value:"Endogène",label:"Endogène · panne / maintenance programmée"},{value:"Exogène",label:"Exogène · cause externe"}]}/>
     <Field label="Date (AAAA-MM-JJ)" value={date} onChangeText={setDate} placeholder="AAAA-MM-JJ"/>
     <Field label="Durée de l'arrêt (heures)" value={hours} onChangeText={setHours} keyboardType="decimal-pad"/>
     <Picker label="Motif de l’arrêt" value={reason} onChange={setReason} options={[{value:"",label:"Choisir un motif déjà saisi"},...Array.from(new Set(stops.map(s=>s.reason.trim()).filter(Boolean))).sort((a,b)=>a.localeCompare(b,"fr")).map(value=>({value,label:value})),{value:"__new__",label:"+ Ajouter un nouveau motif"}]}/>{reason==="__new__"?<Field label="Nouveau motif" value={newReason} onChangeText={setNewReason} placeholder="Ex. manque de brut, manque d’eau..."/>:null}
     <Field label="Observations (facultatif)" value={notes} onChangeText={setNotes} placeholder="Détails complémentaires"/>
     <Button label="Enregistrer l'arrêt" onPress={addStop}/>
    </Panel>
-   <View style={{flexDirection:"row",gap:7,flexWrap:"wrap"}}>{[[ "Endogènes",endo],[ "Exogènes",exo],[ "Entretien",planned]].map(([label,value])=><View key={String(label)} style={{flexGrow:1,backgroundColor:C.pale,borderRadius:10,padding:10}}><Text style={{fontSize:11,color:C.muted}}>{label}</Text><Text style={{fontSize:18,fontWeight:"800",color:C.deep}}>{Number(value).toFixed(1)} h</Text></View>)}</View>
-   {stops.length?stops.map(s=><Panel key={s.id}><Text style={{color:C.deep,fontWeight:"800"}}>{s.reason}</Text><Text style={{color:C.muted,fontSize:12}}>{targetName(s.targetId)} · {s.date} · {s.hours.toFixed(1)} h</Text><Text style={{color:s.kind==="Endogène"?C.red:s.kind==="Exogène"?C.blue:C.amber,fontWeight:"700",fontSize:12}}>{s.kind}</Text>{s.notes?<Text style={{color:C.muted,fontSize:12}}>{s.notes}</Text>:null}<View style={{flexDirection:"row",justifyContent:"flex-end",gap:16,flexWrap:"wrap"}}>{s.kind!=="Maintenance programmée"?<Pressable onPress={()=>createStopOT(s)}><Text style={{color:C.green,fontWeight:"700"}}>Créer OT</Text></Pressable>:null}<Pressable onPress={()=>removeStop(s.id)}><Text style={{color:C.red,fontWeight:"700"}}>Supprimer</Text></Pressable></View></Panel>):<EmptyState title="Aucun arrêt enregistré" detail="Ajoute ici les arrêts sans ordre de travail."/ >}
+   <View style={{flexDirection:"row",gap:7,flexWrap:"wrap"}}>{[[ "Endogènes",endo],[ "Exogènes",exo]].map(([label,value])=><View key={String(label)} style={{flexGrow:1,backgroundColor:C.pale,borderRadius:10,padding:10}}><Text style={{fontSize:11,color:C.muted}}>{label}</Text><Text style={{fontSize:18,fontWeight:"800",color:C.deep}}>{Number(value).toFixed(1)} h</Text></View>)}</View>
+   {stops.length?stops.map(s=>{const linkedOrder=workOrders.find(o=>o.description?.includes("[STOP_ID:"+s.id+"]"));return <Panel key={s.id}><Text style={{color:C.deep,fontWeight:"800"}}>{s.reason}</Text><Text style={{color:C.muted,fontSize:12}}>{targetName(s.targetId)} · {s.date} · {s.hours.toFixed(1)} h</Text><Text style={{color:s.kind==="Endogène"?C.red:s.kind==="Exogène"?C.blue:C.amber,fontWeight:"700",fontSize:12}}>{s.kind}</Text>{s.notes?<Text style={{color:C.muted,fontSize:12}}>{s.notes}</Text>:null}<View style={{flexDirection:"row",justifyContent:"space-between",alignItems:"center",gap:10,flexWrap:"wrap"}}>{linkedOrder?<Text style={{color:C.blue,fontWeight:"700",fontSize:12}}>OT {linkedOrder.number} · {linkedOrder.status}</Text>:s.kind==="Endogène"?<Pressable onPress={()=>createStopOT(s)}><Text style={{color:C.green,fontWeight:"700"}}>Créer OT</Text></Pressable>:<Text style={{color:C.muted,fontSize:11}}>OT non autorisé pour un arrêt exogène</Text>}<Pressable onPress={()=>removeStop(s.id)}><Text style={{color:C.red,fontWeight:"700"}}>Supprimer</Text></Pressable></View></Panel>}) : <EmptyState title="Aucun arrêt enregistré" detail="Ajoute ici les arrêts sans ordre de travail."/ >}
   </>:<>
    <SectionTitle title="Programme d'entretien annuel" caption="Suivi détaillé des tâches, avancement, charge de travail et calendrier Gantt."/>
    <Panel>
     <Text style={{color:C.deep,fontWeight:"800",fontSize:14}}>Ajouter une tâche annuelle</Text>
-    <Field label="Rechercher un équipement ou un bloc" value={taskTargetSearch} onChangeText={setTaskTargetSearch} placeholder="Nom, repère ou bloc…"/>
-    <Picker label="Périmètre" value={taskTarget} onChange={setTaskTarget} options={filterTargets(taskTargetSearch)}/>
+    <ComboField label="Périmètre" value={taskTargetSearch||targetName(taskTarget)} onChangeText={value=>{setTaskTargetSearch(value);const found=targets.find(option=>option.label===value);if(found)setTaskTarget(found.value)}} options={targets.map(option=>option.label)} placeholder="Rechercher usine, bloc, équipement, repère…"/>
     <Field label="Tâche à réaliser" value={taskTitle} onChangeText={setTaskTitle} placeholder="Ex. révision réducteur, contrôle structure..."/>
     <Field label="Date de début planifiée (AAAA-MM-JJ)" value={taskDate} onChangeText={v=>{setTaskDate(v);if(taskEndDate<v)setTaskEndDate(v)}}/>
     <Field label="Date de fin planifiée (AAAA-MM-JJ)" value={taskEndDate} onChangeText={setTaskEndDate}/>
@@ -82,7 +80,7 @@ export default function GmaoStopsAnnualScreen(){
     <Field label="Consignes / remarques" value={taskNotes} onChangeText={setTaskNotes} placeholder="Travaux à réaliser, contraintes, sécurité..."/>
     <Button label="Ajouter au programme annuel" onPress={addTask}/>
    </Panel>
-   <Panel><Text style={{color:C.muted,fontSize:12}}>Programme {year}</Text><Text style={{fontSize:22,fontWeight:"800",color:C.deep}}>{done}/{annual.length} tâches terminées</Text><Text style={{fontSize:12,color:C.muted}}>Heures prévues : {annual.reduce((n,t)=>n+t.plannedHours,0).toFixed(1)} h · Heures réalisées : {annual.reduce((n,t)=>n+(t.completedHours||0),0).toFixed(1)} h</Text><Text style={{fontSize:12,color:C.muted}}>Avancement moyen : {annual.length?Math.round(annual.reduce((n,t)=>n+(t.progress??(t.status==="Terminée"?100:0)),0)/annual.length):0}%</Text></Panel>
+   <Panel><Text style={{color:C.muted,fontSize:12}}>Programme {year}</Text><Text style={{fontSize:22,fontWeight:"800",color:C.deep}}>{done}/{annual.length} tâches terminées</Text><Text style={{fontSize:12,color:C.muted}}>Durée calendaire du programme : {annual.length?Math.max(1,Math.round((new Date(Math.max(...annual.map(t=>new Date(safeEnd(t)+"T12:00:00").getTime()))).getTime()-new Date(Math.min(...annual.map(t=>new Date(t.plannedDate+"T12:00:00").getTime()))).getTime())/86400000)+1):0} jour(s) · Heures de travail prévues : {annual.reduce((n,t)=>n+t.plannedHours,0).toFixed(1)} h</Text><Text style={{fontSize:12,color:C.muted}}>Heures réalisées : {annual.reduce((n,t)=>n+(t.completedHours||0),0).toFixed(1)} h</Text><Text style={{fontSize:12,color:C.muted}}>Avancement moyen : {annual.length?Math.round(annual.reduce((n,t)=>n+(t.progress??(t.status==="Terminée"?100:0)),0)/annual.length):0}%</Text></Panel>
    <Panel>
     <SectionTitle title="Diagramme de Gantt" caption="Échelle ajustée automatiquement à la première et à la dernière date planifiées. Les flèches indiquent les dépendances entre tâches."/>
     {annual.length?(()=>{
@@ -96,14 +94,13 @@ export default function GmaoStopsAnnualScreen(){
        <ScrollView horizontal showsHorizontalScrollIndicator>
         <View style={{width:timelineWidth}}>
          <View style={{flexDirection:"row",justifyContent:"space-between",borderBottomWidth:1,borderColor:C.line,paddingBottom:6}}><Text style={{fontSize:10,color:C.muted}}>{first}</Text><Text style={{fontSize:10,color:C.muted}}>{last}</Text></View>
-         {annual.map(t=>{const progress=clamp(t.progress??(t.status==="Terminée"?100:0),0,100),left=x(t.plannedDate),width=Math.max(8,endX(t)-left),predecessor=annual.find(p=>p.id===t.predecessorId),linkStart=predecessor?endX(predecessor):0,linkEnd=left;return <View key={t.id} style={{height:49,justifyContent:"center",borderBottomWidth:1,borderColor:C.line}}>
+         {annual.map(t=>{const progress=clamp(t.progress??(t.status==="Terminée"?100:0),0,100),left=x(t.plannedDate),width=Math.max(8,endX(t)-left),predecessor=annual.find(p=>p.id===t.predecessorId),predecessorIndex=annual.findIndex(p=>p.id===t.predecessorId),linkStart=predecessor?endX(predecessor):0,linkTop=38+Math.min(0,(predecessorIndex-annual.indexOf(t))*49),linkHeight=Math.abs(predecessorIndex-annual.indexOf(t))*49;return <View key={t.id} style={{height:49,justifyContent:"center",borderBottomWidth:1,borderColor:C.line,overflow:"visible"}}>
           <Text numberOfLines={1} style={{fontSize:10,color:C.deep,marginBottom:3}}>{t.title}</Text>
-          <View style={{height:13,backgroundColor:"#E8EFEC",borderRadius:6,overflow:"hidden"}}>
-           {predecessor&&linkEnd>=linkStart?<View style={{position:"absolute",left:linkStart,width:Math.max(0,linkEnd-linkStart),top:5,height:2,backgroundColor:C.blue}}/>:null}
+          <View style={{width:timelineWidth,height:13,backgroundColor:"#E8EFEC",borderRadius:6,overflow:"hidden"}}>
            <View style={{position:"absolute",left,width,height:13,backgroundColor:"#B7DCCF",borderRadius:6}}/>
            <View style={{position:"absolute",left,width:width*progress/100,height:13,backgroundColor:C.green,borderRadius:6}}/>
           </View>
-          {predecessor?<Text style={{position:"absolute",right:2,top:2,fontSize:9,color:C.blue}}>← {predecessor.title}</Text>:null}
+          {predecessor?<><View pointerEvents="none" style={{position:"absolute",left:linkStart,top:linkTop,width:2,height:Math.max(2,linkHeight),backgroundColor:C.blue}}/><View pointerEvents="none" style={{position:"absolute",left:Math.min(linkStart,left),top:38,width:Math.abs(left-linkStart),height:2,backgroundColor:C.blue}}/><View pointerEvents="none" style={{position:"absolute",left:left-2,top:34,width:0,height:0,borderTopWidth:4,borderBottomWidth:4,borderLeftWidth:5,borderTopColor:"transparent",borderBottomColor:"transparent",borderLeftColor:C.blue}}/></>:null}
          </View>})}
         </View>
        </ScrollView>
