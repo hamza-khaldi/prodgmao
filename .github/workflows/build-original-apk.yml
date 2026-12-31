@@ -120,6 +120,11 @@ jobs:
               if anchor not in s: raise SystemExit('Cannot locate Parc tab')
               tab = '    <Tabs.Screen name="architecture" options={{ title: "Architecture", tabBarLabel: "Archit.", tabBarIcon: ({ focused, size }) => <Ionicons name="git-network-outline" color={focused ? C.green : C.muted} size={size} /> }} />\n'
               s = s.replace(anchor, tab + anchor, 1)
+          s = s.replace('import { Tabs } from "expo-router";', 'import React, { useEffect, useState } from "react";\\nimport { Tabs } from "expo-router";', 1)
+          s = s.replace('import { Platform } from "react-native";', 'import { Platform, Text, View } from "react-native";', 1)
+          s = s.replace('  const insets = useSafeAreaInsets();', '  const insets = useSafeAreaInsets();\\n  const [showBrand, setShowBrand] = useState(true);\\n  useEffect(() => { const timer = setTimeout(() => setShowBrand(false), 2200); return () => clearTimeout(timer); }, []);', 1)
+          s = s.replace('  return <Tabs screenOptions={{', '  return <View style={{ flex: 1 }}><Tabs screenOptions={{', 1)
+          s = s.replace('  </Tabs>;', '  </Tabs>{showBrand ? <View pointerEvents="none" style={{ position: "absolute", top: 0, left: 0, right: 0, bottom: 0, zIndex: 1000, elevation: 20, backgroundColor: "#F5F8F7", alignItems: "center", justifyContent: "center" }}><View style={{ width: 116, height: 116, borderRadius: 28, backgroundColor: "#123B5D", alignItems: "center", justifyContent: "center", marginBottom: 18 }}><Ionicons name="construct" size={66} color="#FFFFFF" /></View><Text style={{ fontSize: 25, fontWeight: "900", color: "#123B5D", letterSpacing: 1 }}>PROD GMAO</Text><Text style={{ fontSize: 12, color: "#527267", marginTop: 12 }}>© 2026 · Copyright by Hamza Khaldi</Text></View> : null}</View>;', 1)
           p.write_text(s)
           p = Path('app/(tabs)/equipment.tsx')
           s = p.read_text().replace('<Button label="Architecture usine" compact tone="outline" onPress={() => router.push("/architecture" as any)} />', '')
