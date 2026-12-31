@@ -227,7 +227,13 @@ elif 'useEffect' not in s.splitlines()[0]:
 if "const routeParams = useLocalSearchParams" not in s:
     s = re.sub(r'(export default function [^{]+\\{)', r'\\1\\n  const routeParams = useLocalSearchParams<{ equipmentId?: string }>();', s, count=1)
 if "routeParams.equipmentId" not in s:
-    match = re.search(r'  const \\[assetId,\\s*setAssetId\\] = useState(?:<[^;]+?>)?\\([^;]+;?', s)
-    if not match: raise SystemExit("État de l'équipement parent introuvable dans Ensembles & composants")
-    s = s[:match.end()] + '\\n  useEffect(() => { if (routeParams.equipmentId) setAssetId(routeParams.equipmentId); }, [routeParams.equipmentId]);' + s[match.end():]
+    lines = s.splitlines()
+    inserted = False
+    for index, line in enumerate(lines):
+        if "const [assetId, setAssetId]" in line:
+            lines.insert(index + 1, '  useEffect(() => { if (routeParams.equipmentId) setAssetId(routeParams.equipmentId); }, [routeParams.equipmentId]);')
+            inserted = True
+            break
+    if not inserted: raise SystemExit("État de l'équipement parent introuvable dans Ensembles & composants")
+    s = "\n".join(lines) + "\n"
 p.write_text(s)
