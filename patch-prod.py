@@ -256,6 +256,19 @@ ui = Path("components/gmao-ui.tsx")
 if not ui.exists():
     raise SystemExit("Composant UI introuvable: components/gmao-ui.tsx")
 u = ui.read_text()
+# Normalize React Native imports after the dropdown component was introduced.
+import re
+def clean_safe_area(match):
+    names = [name.strip() for name in match.group(1).split(",") if name.strip() and name.strip() not in {"Pressable", "View", "Text"}]
+    return ("import { " + ", ".join(names) + ' } from "react-native-safe-area-context";') if names else ""
+u = re.sub(r'import\\s+\\{([^}]+)\\}\\s+from\\s+["\\']react-native-safe-area-context["\\'];?', clean_safe_area, u)
+rn = re.search(r'import\\s+\\{([^}]+)\\}\\s+from\\s+["\\']react-native["\\'];?', u)
+if rn:
+    names = list(dict.fromkeys([name.strip() for name in rn.group(1).split(",") if name.strip()] + ["Pressable", "Text", "View"]))
+    u = u[:rn.start()] + 'import { ' + ", ".join(names) + ' } from "react-native";' + u[rn.end():]
+else:
+    u = 'import { Pressable, Text, View } from "react-native";\\n' + u
+u = re.sub(r'\\(\\{\\s*pressed\\s*\\}\\)\\s*=>', r'({ pressed }: { pressed: boolean }) =>', u)
 if "export function DropdownPicker" not in u:
     u += '''
 
