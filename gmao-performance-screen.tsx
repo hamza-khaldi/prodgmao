@@ -32,11 +32,12 @@ export default function GmaoPerformanceScreen(){
  const days=new Set([...production.filter(p=>inPeriod(p.date)).map(p=>p.date),...orders.filter(o=>h(o.downtimeHours)>0).map(o=>(o.failureDate||o.plannedDate||o.createdAt).slice(0,10)),...periodStops.map(s=>s.date)]).size;
  const base=days*24;
  const stopKind=(o:any)=>o.stopKind==="Exogène"?"Exogène":o.stopKind==="Endogène"?"Endogène":o.type==="Corrective"?"Endogène":null;
+ const independentIds=new Set(links.filter(l=>l.mode==="Indépendant").flatMap(l=>[l.from,l.to]));
  const blockForEquipment=(id:string)=>blocks.filter(b=>(b.equipmentIds??[]).includes(id)||equipment.some(e=>e.id===id&&norm(e.area||"")===norm(b.name))).map(b=>b.id);
  const calc=(matches:(o:any)=>boolean,targetId="plant")=>{
   const rows=orders.filter(o=>matches(o));
   const stopMatches=(st:StopRecord)=>targetId==="plant"||st.targetId===targetId||(targetId.startsWith("block:")&&st.targetId!=="plant"&&equipment.some(e=>e.id===st.targetId&&norm(e.area||"")===norm(blocks.find(b=>b.id===targetId.slice(6))?.name||"")));
-  const localStops=periodStops.filter(stopMatches).filter(st=>!orders.some(o=>{
+  const localStops=periodStops.filter(stopMatches).filter(st=>!independentIds.has(st.targetId)&&!independentIds.has("equipment:"+st.targetId)).filter(st=>!orders.some(o=>{
    const orderDate=(o.failureDate||o.plannedDate||o.createdAt||"").slice(0,10);
    const sameTarget=targetId==="plant"||o.equipmentId===st.targetId||(targetId.startsWith("block:")&&(o.equipmentId==="block:"+targetId.slice(6)||blockForEquipment(o.equipmentId).includes(targetId.slice(6))));
    return sameTarget&&orderDate===st.date&&h(o.downtimeHours)===h(st.hours)&&stopKind(o)===st.kind;
@@ -53,7 +54,6 @@ export default function GmaoPerformanceScreen(){
   const failureTypes=[...new Set(failures.map(o=>(o.failureType||"Non classée").trim()).filter(Boolean))].map(type=>({type,count:failures.filter(o=>(o.failureType||"Non classée").trim()===type).length}));
   return {endo,exo,planned,available,run,availability:pct(available,base),utilization:pct(run,available),absolute:pct(run,base),count,mtbo:count?base/count:null,mtbf:count?run/count:null,mttr:count?failures.reduce((n,o)=>n+h(o.downtimeHours),0)/count:null,downtime,failureTypes,stopTypes};
  };
- const independentIds=new Set(links.filter(l=>l.mode==="Indépendant").flatMap(l=>[l.from,l.to]));
  const blockRows=blocks.map(block=>({block,metrics:calc(o=>!independentIds.has("equipment:"+o.equipmentId)&&!independentIds.has(o.equipmentId)&&(o.equipmentId==="block:"+block.id||blockForEquipment(o.equipmentId).includes(block.id)),"block:"+block.id)}));
  const equipmentRows=equipment.map(item=>({item,metrics:calc(o=>o.equipmentId===item.id||o.equipmentId.startsWith("block:")&&blockForEquipment(item.id).includes(o.equipmentId.slice(6)),item.id)}));
  type Metrics=ReturnType<typeof calc>;
