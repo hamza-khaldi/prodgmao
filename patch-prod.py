@@ -303,6 +303,6 @@ for p in Path(".").rglob("*.tsx"):
     s = p.read_text()
     if '<Picker' not in s or '@/components/gmao-ui' not in s:
         continue
-    s = re.sub(r'(<\\/?)(Picker)(?=[\\s>])', r'\\1DropdownPicker', s)
+    s = re.sub(r'(<\\/?)Picker(?=[\\s>])', r'\\1DropdownPicker', s)
     s = re.sub(r'(?<=\\{)([^}]*?)\\bPicker\\b', lambda m: m.group(0).replace("Picker", "DropdownPicker"), s, count=1)
     p.write_text(s)
