@@ -182,7 +182,7 @@ jobs:
           s, count = re.subn(r'import \{([^}]+)\} from "@/components/gmao-ui";', add_combo_import, s, count=1)
           if count != 1:
               raise SystemExit("Cannot locate gmao-ui import in maintenance.tsx")
-          pattern = r'<Field label="Rechercher un équipement ou un bloc".*?<Picker label="Équipement ou bloc concerné \\*".*?/>'
+          pattern = r'<Field label="Rechercher un équipement ou un bloc".*?<Picker label="Équipement ou bloc concerné[^"]*".*?/>'
           new = '''<ComboField label="Équipement ou bloc concerné *" value={assetSearch || (orderAssetOptions.find((option) => option.value === order.equipmentId)?.label ?? "")} onChangeText={(value) => { setAssetSearch(value); const selected = orderAssetOptions.find((option) => option.label === value); if (selected) setOrderField("equipmentId", selected.value); }} options={orderAssetOptions.map((option) => option.label)} placeholder="Rechercher usine, convoyeur, crible, repère…" />'''
           s, count = re.subn(pattern, lambda _: new, s, count=1, flags=re.S)
           if count != 1:
