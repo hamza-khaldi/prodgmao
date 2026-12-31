@@ -31,7 +31,6 @@ export default function GmaoPerformanceScreen(){
  const periodOrders=workOrders.filter(o=>inPeriod(o.failureDate||o.plannedDate||o.createdAt));
  const annualOrders=periodOrders.filter(inAnnualMaintenance);
  const orders=periodOrders.filter(o=>!inAnnualMaintenance(o));
- const annualMaintenanceHours=annualOrders.reduce((sum,o)=>sum+h(o.downtimeHours),0);
  const periodStops=stops.filter(s=>inPeriod(s.date));
  const days=new Set([...production.filter(p=>inPeriod(p.date)).map(p=>p.date),...periodStops.map(s=>s.date)]).size;
  const base=days*24;
@@ -40,6 +39,7 @@ export default function GmaoPerformanceScreen(){
  const blockForEquipment=(id:string)=>blocks.filter(b=>(b.equipmentIds??[]).includes(id)||equipment.some(e=>e.id===id&&norm(e.area||"")===norm(b.name))).map(b=>b.id);
  const calc=(matches:(o:any)=>boolean,targetId="plant")=>{
   const rows=orders.filter(o=>matches(o));
+  const annualMaintenanceHours=annualOrders.filter(o=>targetId==="plant"||matches(o)).reduce((sum,o)=>sum+h(o.downtimeHours),0);
   const stopMatches=(st:StopRecord)=>targetId==="plant"||st.targetId===targetId||(targetId.startsWith("block:")&&st.targetId!=="plant"&&equipment.some(e=>e.id===st.targetId&&norm(e.area||"")===norm(blocks.find(b=>b.id===targetId.slice(6))?.name||"")));
   const localStops=periodStops.filter(stopMatches).filter(st=>!independentIds.has(st.targetId)&&!independentIds.has("equipment:"+st.targetId)).filter(st=>!orders.some(o=>{
    const orderDate=(o.failureDate||o.plannedDate||o.createdAt||"").slice(0,10);
@@ -106,7 +106,7 @@ export default function GmaoPerformanceScreen(){
  const plantAll=calc(o=>o.equipmentId==="plant");
  const plantTopology=systemParts.length?combine(plantDirect.count||plantDirect.endo||plantDirect.exo||plantDirect.planned?[...systemParts,plantDirect]:systemParts,"Série"):plantAll;
  // Compter les OT correctifs réels : un nombre de pannes est entier, jamais reconstitué depuis un taux.
- const plant={...plantTopology,count:plantTopology.count,mtbo:plantTopology.count>0?base/plantTopology.count:null,mtbf:plantTopology.count>0?plantTopology.run/plantTopology.count:null};
+ const plant={...plantTopology,annualMaintenance:annualOrders.reduce((sum,o)=>sum+h(o.downtimeHours),0),count:plantTopology.count,mtbo:plantTopology.count>0?base/plantTopology.count:null,mtbf:plantTopology.count>0?plantTopology.run/plantTopology.count:null};
  const sortMetric=(a:ReturnType<typeof calc>,b:ReturnType<typeof calc>,key:string)=>{const av=key==="breakdowns"?a.count:key==="downtime"?a.downtime:key==="availability"?a.availability??-1:key==="mtbo"?a.mtbo??-1:key==="mtbf"?a.mtbf??-1:key==="mttr"?a.mttr??-1:a.absolute??-1;const bv=key==="breakdowns"?b.count:key==="downtime"?b.downtime:key==="availability"?b.availability??-1:key==="mtbo"?b.mtbo??-1:key==="mtbf"?b.mtbf??-1:key==="mttr"?b.mttr??-1:b.absolute??-1;return key==="breakdowns"||key==="downtime"||key==="mttr"?bv-av:av-bv};
 
  const stat=(label:string,value:string,unit?:string)=><View style={{width:"48%",minWidth:128}}><Stat label={label} value={value} unit={unit}/></View>;
