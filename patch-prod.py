@@ -259,7 +259,7 @@ u = ui.read_text()
 if "export function DropdownPicker" not in u:
     u += '''
 
-export function DropdownPicker({ label, value, onChange, options }: { label?: string; value: string; onChange: (value: string) => void; options: { value: string; label: string }[] }) {
+export function DropdownPicker<T extends string>({ label, value, onChange, options }: { label?: string; value: T; onChange: (value: T) => void; options: readonly { value: T; label: string }[] }) {
   const [expanded, setExpanded] = React.useState(false);
   const selected = options.find((option) => option.value === value);
   return (
