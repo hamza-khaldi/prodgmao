@@ -205,16 +205,16 @@ jobs:
               anchor = 'export default function MaintenanceScreen() {'
               if anchor not in s:
                   import re
-                  match = re.search(r'export default function [A-Za-z0-9_]+\\([^)]*\\)\\s*{', s)
+                  match = re.search(r'export default function [A-Za-z0-9_]+\([^)]*\)\s*{', s)
                   if not match: raise SystemExit("Maintenance screen component declaration not found")
                   anchor = match.group(0)
               s = s.replace(anchor, anchor + '\\n  const routeParams = useLocalSearchParams<{ openOrder?: string; openOrderNonce?: string }>();\\n  const lastOpenedRouteOrder = useRef("");', 1)
-          if 'lastOpenedRouteOrder.current' not in s[s.find('const editOrder'):]:
-              anchor = 'setModal("OT");'
-              pos = s.find(anchor, s.find('const editOrder'))
-              if pos < 0: raise SystemExit("Cannot locate editOrder modal opening")
-              end = pos + len(anchor)
-              s = s[:end] + '\\n  useEffect(() => { const id = routeParams.openOrder; const token = String(routeParams.openOrderNonce || id || ""); if (!id || !token || lastOpenedRouteOrder.current === token) return; const found = workOrders.find((item) => item.id === id || item.number === id); if (found) { lastOpenedRouteOrder.current = token; editOrder(found); } }, [routeParams.openOrder, routeParams.openOrderNonce, workOrders]);' + s[end:]
+          if 'lastOpenedRouteOrder.current' not in s:
+              import re
+              pattern = r'(const editOrder\\s*=\\s*\\(item\\?: WorkOrder\\)\\s*=>\\s*\\{.*?\\};)'
+              effect = '''\\n  useEffect(() => { const id = routeParams.openOrder; const token = String(routeParams.openOrderNonce || id || ""); if (!id || !token || lastOpenedRouteOrder.current === token) return; const found = workOrders.find((item) => item.id === id || item.number === id); if (found) { lastOpenedRouteOrder.current = token; editOrder(found); } }, [routeParams.openOrder, routeParams.openOrderNonce, workOrders]);'''
+              s, count = re.subn(pattern, lambda match: match.group(1) + effect, s, count=1, flags=re.S)
+              if count != 1: raise SystemExit("Cannot locate editOrder function to add linked OT navigation")
           p.write_text(s)
           PY
       - name: Add visible startup error screen
