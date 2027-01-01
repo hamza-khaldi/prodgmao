@@ -218,6 +218,48 @@ jobs:
           p.write_text(s)
           PY
 
+      - name: Fix annual maintenance target selector and OT navigation
+        working-directory: original-src
+        run: |
+          python3 - <<'PY'
+          from pathlib import Path
+          import re
+          p = Path("app/(tabs)/maintenance.tsx")
+          s = p.read_text()
+          # Keep the linked-OT effect at component scope, after editOrder and before render.
+          s = re.sub(r'\n\s*useEffect\(\(\) => \{ const id = routeParams\.openOrder;.*?\}, \[routeParams\.openOrder, routeParams\.openOrderNonce, workOrders\]\);', '', s, count=1, flags=re.S)
+          if 'const routeParams = useLocalSearchParams' in s and 'const lastOpenedRouteOrder' in s:
+              anchor = '\n  return ('
+              pos = s.find(anchor)
+              if pos < 0:
+                  raise SystemExit("Cannot locate MaintenanceScreen render return")
+              effect = '''
+          useEffect(() => {
+            const id = routeParams.openOrder;
+            const token = String(routeParams.openOrderNonce || id || "");
+            if (!id || !token || lastOpenedRouteOrder.current === token) return;
+            const found = workOrders.find((item) => item.id === id || item.number === id);
+            if (found) { lastOpenedRouteOrder.current = token; editOrder(found); }
+          }, [routeParams.openOrder, routeParams.openOrderNonce, workOrders]);
+          '''
+              s = s[:pos] + effect + s[pos:]
+          p.write_text(s)
+
+          p = Path("components/gmao-stops-annual-screen.tsx")
+          if not p.exists():
+              p = Path("gmao-stops-annual-screen.tsx")
+          s = p.read_text()
+          s = s.replace('const [taskTarget,setTaskTarget]=useState("plant")', 'const [taskTarget,setTaskTarget]=useState("")', 1)
+          s = s.replace('if(!taskTitle.trim()){Alert.alert("Tâche manquante","Saisis le nom de la tâche.");return}', 'if(!taskTarget){Alert.alert("Périmètre manquant","Choisis un équipement, un bloc ou l’usine entière.");return}if(!taskTitle.trim()){Alert.alert("Tâche manquante","Saisis le nom de la tâche.");return}', 1)
+          old = '<ComboField label="Périmètre" value={taskTargetSearch||targetName(taskTarget)} onChangeText={value=>{setTaskTargetSearch(value);const found=targets.find(option=>option.label===value);if(found)setTaskTarget(found.value)}} options={targets.map(option=>option.label)} placeholder="Rechercher usine, bloc, équipement, repère…"/>'
+          new = '<ComboField label="Périmètre *" value={taskTargetSearch} onChangeText={value=>{setTaskTargetSearch(value);const found=targets.find(option=>option.label===value);setTaskTarget(found?.value||"")}} options={targets.map(option=>option.label)} placeholder="Cliquer pour choisir un équipement, un bloc ou l’usine…"/>'
+          if old not in s:
+              raise SystemExit("Annual maintenance target ComboField not found")
+          s = s.replace(old, new, 1)
+          s = s.replace('setTaskTitle("");setTaskNotes("");setPredecessorId("")', 'setTaskTitle("");setTaskNotes("");setPredecessorId("");setTaskTarget("");setTaskTargetSearch("")', 1)
+          p.write_text(s)
+          PY
+
       - name: Add visible startup error screen
         working-directory: original-src
         run: |
