@@ -6,7 +6,7 @@ import { C, Field, Panel, Picker, SectionTitle, Stat } from "@/components/gmao-u
 
 type Block={id:string;name:string;kind?:string;equipmentIds?:string[]};
 type Link={id:string;from:string;to:string;mode:"Série"|"Parallèle"|"Indépendant"};
-type StopRecord={id:string;targetId:string;kind:"Endogène"|"Exogène"|"Maintenance programmée";date:string;hours:number;reason:string};
+type StopRecord={id:string;targetId:string;kind:"Endogène"|"Exogène"|"Maintenance programmée";date:string;hours:number;reason:string;failureType?:string};
 type StopTypeStat={type:string;count:number;hours:number};
 const ARCH_KEY="prodgmao.plant-architecture.v2";
 const months=[{value:"01",label:"Janvier"},{value:"02",label:"Février"},{value:"03",label:"Mars"},{value:"04",label:"Avril"},{value:"05",label:"Mai"},{value:"06",label:"Juin"},{value:"07",label:"Juillet"},{value:"08",label:"Août"},{value:"09",label:"Septembre"},{value:"10",label:"Octobre"},{value:"11",label:"Novembre"},{value:"12",label:"Décembre"}];
@@ -22,7 +22,7 @@ export default function GmaoPerformanceScreen(){
  const [sort,setSort]=useState("breakdowns");
  const [period,setPeriod]=useState<"month"|"year">("month");
  const [date,setDate]=useState(new Date().toISOString().slice(0,7));
- useEffect(()=>{let live=true;Promise.all([AsyncStorage.getItem(ARCH_KEY),AsyncStorage.getItem("prodgmao.gmao-stops.v1")]).then(([raw,stopRaw])=>{if(!live)return;if(raw){try{const parsed=JSON.parse(raw);setBlocks(Array.isArray(parsed.blocks)?parsed.blocks:[]);setLinks(Array.isArray(parsed.links)?parsed.links:[])}catch{}}if(stopRaw){try{const parsed=JSON.parse(stopRaw);setStops(Array.isArray(parsed.stops)?parsed.stops.map((item:StopRecord)=>({...item,kind:item.kind==="Maintenance programmée"?"Endogène":item.kind})):[])}catch{}}}).catch(()=>undefined);return()=>{live=false}},[]);
+ useEffect(()=>{let live=true;Promise.all([AsyncStorage.getItem(ARCH_KEY),AsyncStorage.getItem("prodgmao.gmao-stops.v1")]).then(([raw,stopRaw])=>{if(!live)return;if(raw){try{const parsed=JSON.parse(raw);setBlocks(Array.isArray(parsed.blocks)?parsed.blocks:[]);setLinks(Array.isArray(parsed.links)?parsed.links:[])}catch{}}if(stopRaw){try{const parsed=JSON.parse(stopRaw);setStops(Array.isArray(parsed.stops)?parsed.stops.map((item:StopRecord)=>({...item,kind:item.kind==="Maintenance programmée"?"Endogène":item.kind,failureType:item.failureType||item.reason})):[])}catch{}}}).catch(()=>undefined);return()=>{live=false}},[]);
  const year=date.slice(0,4),month=date.slice(5,7);
  const from=period==="year"?year+"-01-01":year+"-"+month+"-01";
  const to=period==="year"?year+"-12-31":year+"-"+month+"-31";
@@ -53,7 +53,7 @@ export default function GmaoPerformanceScreen(){
   const downtime=endo+exo;
   const available=Math.max(0,base-endo),run=Math.max(0,base-endo-exo);
   const failureCount=failures.length;const count=failureCount+localStops.filter(st=>st.kind==="Endogène"||st.kind==="Exogène").length;
-  const typeRows=[...localStops.map(st=>({type:st.reason.trim()||"Motif non précisé",hours:h(st.hours)})),...failures.map(o=>({type:(o.failureType||"Motif non précisé").trim(),hours:h(o.downtimeHours)}))];
+  const typeRows=[...localStops.map(st=>({type:(st.failureType||st.reason||"Type non précisé").trim(),hours:h(st.hours)})),...failures.map(o=>({type:(o.failureType||"Motif non précisé").trim(),hours:h(o.downtimeHours)}))];
   const stopTypes:StopTypeStat[]=[...new Set(typeRows.map(r=>r.type))].map(type=>({type,count:typeRows.filter(r=>r.type===type).length,hours:typeRows.filter(r=>r.type===type).reduce((n,r)=>n+r.hours,0)})).sort((a,b)=>b.count-a.count||b.hours-a.hours);
   const failureTypes=[...new Set(failures.map(o=>(o.failureType||"Non classée").trim()).filter(Boolean))].map(type=>({type,count:failures.filter(o=>(o.failureType||"Non classée").trim()===type).length}));
   return {endo,exo,planned,annualMaintenance:annualMaintenanceHours,available,run,availability:pct(available,base),utilization:pct(run,available),absolute:pct(run,base),count,mtbo:count?base/count:null,mtbf:count?run/count:null,mttr:failureCount?failures.reduce((n,o)=>n+h(o.downtimeHours),0)/failureCount:null,downtime,failureTypes,stopTypes};
