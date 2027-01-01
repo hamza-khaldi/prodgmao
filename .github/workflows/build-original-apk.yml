@@ -190,6 +190,33 @@ jobs:
           p.write_text(s)
           PY
 
+      - name: Open linked work orders from the stops journal
+        working-directory: original-src
+        run: |
+          python3 - <<'PY'
+          from pathlib import Path
+          p = Path("app/(tabs)/maintenance.tsx")
+          s = p.read_text()
+          if 'useLocalSearchParams' not in s:
+              s = s.replace('import React,', 'import { useLocalSearchParams } from "expo-router";\\nimport React,', 1)
+          if 'useRef' not in s.split('from "react";')[0]:
+              s = s.replace('import React, { useEffect, useMemo, useState } from "react";', 'import React, { useEffect, useMemo, useRef, useState } from "react";', 1)
+          if 'const routeParams = useLocalSearchParams' not in s:
+              anchor = 'export default function MaintenanceScreen() {'
+              if anchor not in s:
+                  import re
+                  match = re.search(r'export default function [A-Za-z0-9_]+\\([^)]*\\)\\s*{', s)
+                  if not match: raise SystemExit("Maintenance screen component declaration not found")
+                  anchor = match.group(0)
+              s = s.replace(anchor, anchor + '\\n  const routeParams = useLocalSearchParams<{ openOrder?: string; openOrderNonce?: string }>();\\n  const lastOpenedRouteOrder = useRef("");', 1)
+          if 'lastOpenedRouteOrder.current' not in s[s.find('const editOrder'):]:
+              anchor = 'setModal("OT");'
+              pos = s.find(anchor, s.find('const editOrder'))
+              if pos < 0: raise SystemExit("Cannot locate editOrder modal opening")
+              end = pos + len(anchor)
+              s = s[:end] + '\\n  useEffect(() => { const id = routeParams.openOrder; const token = String(routeParams.openOrderNonce || id || ""); if (!id || !token || lastOpenedRouteOrder.current === token) return; const found = workOrders.find((item) => item.id === id || item.number === id); if (found) { lastOpenedRouteOrder.current = token; editOrder(found); } }, [routeParams.openOrder, routeParams.openOrderNonce, workOrders]);' + s[end:]
+          p.write_text(s)
+          PY
       - name: Add visible startup error screen
         working-directory: original-src
         run: |
