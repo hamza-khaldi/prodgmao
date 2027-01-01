@@ -26,7 +26,7 @@ export default function GmaoStopsAnnualScreen(){
  const [blocks,setBlocks]=useState<Block[]>([]);
  const [stops,setStops]=useState<Stop[]>([]);
  const [tasks,setTasks]=useState<Task[]>([]);
- const [target,setTarget]=useState(""),[kind,setKind]=useState<StopKind>("Endogène"),[date,setDate]=useState(localDateKey()),[hours,setHours]=useState("1"),[reason,setReason]=useState(""),[failureType,setFailureType]=useState(""),[notes,setNotes]=useState("");
+ const [target,setTarget]=useState(""),[kind,setKind]=useState<StopKind>("Endogène"),[date,setDate]=useState(localDateKey()),[hours,setHours]=useState("1"),[reason,setReason]=useState(""),[failureType,setFailureType]=useState("");
  const [taskTarget,setTaskTarget]=useState("plant"),[taskTitle,setTaskTitle]=useState(""),[taskDate,setTaskDate]=useState(localDateKey()),[taskEndDate,setTaskEndDate]=useState(localDateKey()),[predecessorId,setPredecessorId]=useState(""),[taskHours,setTaskHours]=useState("8"),[taskNotes,setTaskNotes]=useState(""),[taskWorkforce,setTaskWorkforce]=useState("1");
  const [targetSearch,setTargetSearch]=useState(""),[taskTargetSearch,setTaskTargetSearch]=useState("");
  const [dateMode,setDateMode]=useState<"all"|"range">("all"),[dateFrom,setDateFrom]=useState(new Date().getFullYear()+"-01-01"),[dateTo,setDateTo]=useState(localDateKey());
