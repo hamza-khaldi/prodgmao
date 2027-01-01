@@ -348,13 +348,13 @@ import re
 p = Path("app/(tabs)/equipment.tsx")
 s = p.read_text()
 s = s.replace(">Retirer</Text>", ">Supprimer</Text>")
-pattern = r'<View style=\\{\\{[^}]*flexDirection:\\s*"row"[^}]*\\}\\}>(?:(?!</View>).)*Voir sous-ensembles(?:(?!</View>).)*</View>'
+pattern = r'<View style=\{\{[^}]*flexDirection:\s*"row"[^}]*\}\}>(?:(?!</View>).)*Voir sous-ensembles(?:(?!</View>).)*</View>'
 def wrap_actions(match):
     block = match.group(0)
-    block = re.sub(r'^<View style=\\{\\{.*?\\}\\}>', '<View style={{ width: "100%", flexDirection: "row", flexWrap: "wrap", alignItems: "center", justifyContent: "flex-start", rowGap: 10, columnGap: 14 }}>', block, count=1, flags=re.S)
+    block = re.sub(r'^<View style=\{\{.*?\}\}>', '<View style={{ width: "100%", flexDirection: "row", flexWrap: "wrap", alignItems: "center", justifyContent: "flex-start", rowGap: 10, columnGap: 14 }}>', block, count=1, flags=re.S)
     return block
 s, count = re.subn(pattern, wrap_actions, s, count=1, flags=re.S)
 if count == 0:
     # Fallback: convert the common action-row style to a wrapping row.
-    s = re.sub(r'<View style=\\{\\{ flexDirection: "row"[^}]*\\}\\}>', '<View style={{ width: "100%", flexDirection: "row", flexWrap: "wrap", alignItems: "center", justifyContent: "flex-start", rowGap: 10, columnGap: 14 }}>', s, count=1)
+    s = re.sub(r'<View style=\{\{ flexDirection: "row"[^}]*\}\}>', '<View style={{ width: "100%", flexDirection: "row", flexWrap: "wrap", alignItems: "center", justifyContent: "flex-start", rowGap: 10, columnGap: 14 }}>', s, count=1)
 p.write_text(s)
