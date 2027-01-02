@@ -368,16 +368,13 @@ jobs:
           s = s.replace('{assetName(item.componentId || item.equipmentId)} · {item.frequencyMode === "hours" ? "tous les " + (item.frequencyHours || 0) + " h de marche (" + assetName(item.equipmentId) + ")" : "tous les " + item.frequencyDays + " jours"}',
                         '{assetName(item.componentId || item.equipmentId)} · {item.frequencyMode === "hours" ? "tous les " + (item.frequencyHours || 0) + " h de marche (" + assetName(item.equipmentId) + ")" : "tous les " + item.frequencyDays + " jours"}',1)
           # Replace the equipment picker with a searchable, free-text combobox.
-          old = '<Picker label="Équipement principal *" value={plan.equipmentId} onChange={(equipmentId) => setPlan((current) => ({ ...current, equipmentId, componentId: undefined }))} options={assetOptions} />'
           new = '<ComboField label="Équipement *" value={planEquipmentText} onChangeText={(value) => { setPlanEquipmentText(value); const match = equipment.find((entry) => entry.name.toLocaleLowerCase("fr") === value.trim().toLocaleLowerCase("fr") || (entry.code && entry.code.toLocaleLowerCase("fr") === value.trim().toLocaleLowerCase("fr")) || (entry.code && (entry.code + " · " + entry.name).toLocaleLowerCase("fr") === value.trim().toLocaleLowerCase("fr"))); setPlan((current) => ({ ...current, equipmentId: match?.id || "manual:" + value, componentId: undefined })); }} options={assetOptions.map((option) => option.label).concat(equipment.map((entry) => entry.name))} placeholder="Saisir ou rechercher un équipement (ex. T903A)" />'
-          if old in s:
-              s = s.replace(old,new,1)
-          else:
-              original = '<Picker label="Équipement *" value={plan.equipmentId} onChange={(equipmentId) => setPlanField("equipmentId", equipmentId)} options={assetOptions} />'
-              if original in s:
-                  s = s.replace(original,new,1)
-              elif 'label="Équipement *" value={planEquipmentText}' not in s:
-                  raise SystemExit("Preventive equipment picker anchor missing: neither updated nor original selector was found")
+          # patch-prod.py may normalize the picker differently; match by its semantic props.
+          import re
+          pattern = r'<Picker\\s+label="Équipement[^"]*"\\s+value=\\{plan\\.equipmentId\\}[^>]*/>'
+          s, count = re.subn(pattern, lambda _: new, s, count=1)
+          if count == 0 and 'label="Équipement *" value={planEquipmentText}' not in s:
+              raise SystemExit("Preventive equipment selector not found after equipment patching")
           # Keep component selector tied to the actual selected equipment only.
           # Display current counter and next due threshold in the hour-based mode.
           s = s.replace('<Text style={{ color: C.muted, fontSize: 12 }}>Prochaine intervention calculée sur le compteur de l’équipement principal, même pour son moteur, réducteur ou autre sous-ensemble.</Text>',
