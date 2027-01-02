@@ -371,7 +371,7 @@ jobs:
           new = '<ComboField label="Équipement *" value={planEquipmentText} onChangeText={(value) => { setPlanEquipmentText(value); const match = equipment.find((entry) => entry.name.toLocaleLowerCase("fr") === value.trim().toLocaleLowerCase("fr") || (entry.code && entry.code.toLocaleLowerCase("fr") === value.trim().toLocaleLowerCase("fr")) || (entry.code && (entry.code + " · " + entry.name).toLocaleLowerCase("fr") === value.trim().toLocaleLowerCase("fr"))); setPlan((current) => ({ ...current, equipmentId: match?.id || "manual:" + value, componentId: undefined })); }} options={assetOptions.map((option) => option.label).concat(equipment.map((entry) => entry.name))} placeholder="Saisir ou rechercher un équipement (ex. T903A)" />'
           # patch-prod.py may normalize the picker differently; match by its semantic props.
           import re
-          pattern = r'<Picker\\s+label="Équipement[^"]*"\\s+value=\\{plan\\.equipmentId\\}[^>]*/>'
+          pattern = r'<Picker\s+label="Équipement[^"]*"\s+value=\{plan\.equipmentId\}[^>]*/>'
           s, count = re.subn(pattern, lambda _: new, s, count=1)
           if count == 0 and 'label="Équipement *" value={planEquipmentText}' not in s:
               raise SystemExit("Preventive equipment selector not found after equipment patching")
