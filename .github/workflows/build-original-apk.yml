@@ -336,6 +336,60 @@ jobs:
           p.write_text(s)
           PY
 
+      - name: Improve preventive editor and GMAO navigation
+        working-directory: original-src
+        run: |
+          python3 - <<'PY'
+          from pathlib import Path
+          p = Path("lib/gmao.ts")
+          t = p.read_text()
+          if "currentOperatingHours?: number;" not in t:
+              t = t.replace("  nextDueHours?: number;","  nextDueHours?: number;\n  currentOperatingHours?: number;",1)
+          p.write_text(t)
+
+          p = Path("app/(tabs)/maintenance.tsx")
+          s = p.read_text()
+          # Add editable equipment text for preventive plans.
+          if 'const [planEquipmentText, setPlanEquipmentText]' not in s:
+              s = s.replace('  const [planFrequencyMode, setPlanFrequencyMode] = useState<"days" | "hours">("days");',
+                            '  const [planFrequencyMode, setPlanFrequencyMode] = useState<"days" | "hours">("days");\n  const [planEquipmentText, setPlanEquipmentText] = useState("");',1)
+          # Resolve a typed equipment name to an existing asset, or keep it as a custom name.
+          s = s.replace('const assetName = (id: string) => equipment.find((item) => item.id === id)?.name || equipmentComponents.find((item) => item.id === id)?.name || "Équipement supprimé";',
+                        'const assetName = (id: string) => equipment.find((item) => item.id === id)?.name || equipmentComponents.find((item) => item.id === id)?.name || (id.startsWith("manual:") ? id.slice(7) : "Équipement supprimé");',1)
+          s = s.replace('setPlan(next); setPlanFrequencyMode(next.frequencyMode || "days"); setNumeric((n) => ({ ...n, frequency: String(next.frequencyDays || 30), frequencyHours: String(next.frequencyHours || 2000), operatingHours: String(equipment.find((e) => e.id === next.equipmentId)?.operatingHours || 0) })); setModal("Préventif");',
+                        'setPlan(next); setPlanEquipmentText(equipment.find((e) => e.id === next.equipmentId)?.name || (next.equipmentId.startsWith("manual:") ? next.equipmentId.slice(7) : "")); setPlanFrequencyMode(next.frequencyMode || "days"); setNumeric((n) => ({ ...n, frequency: String(next.frequencyDays || 30), frequencyHours: String(next.frequencyHours || 2000), operatingHours: String(next.currentOperatingHours ?? next.lastDoneHours ?? equipment.find((e) => e.id === next.equipmentId)?.operatingHours ?? 0) })); setModal("Préventif");',1)
+          s = s.replace('if (!plan.title.trim() || !plan.equipmentId) return;',
+                        'if (!plan.title.trim() || !planEquipmentText.trim()) return;\n    const matchedEquipment = equipment.find((e) => e.id === plan.equipmentId) || equipment.find((e) => e.name.toLocaleLowerCase("fr").trim() === planEquipmentText.trim().toLocaleLowerCase("fr")) || equipment.find((e) => e.code.toLocaleLowerCase("fr").trim() === planEquipmentText.trim().toLocaleLowerCase("fr"));\n    const equipmentId = matchedEquipment?.id || "manual:" + planEquipmentText.trim();',1)
+          s = s.replace('savePreventivePlan({ ...plan, frequencyMode: planFrequencyMode, frequencyDays, frequencyHours: planFrequencyMode === "hours" ? frequencyHours : undefined, lastDoneHours: planFrequencyMode === "hours" ? (plan.lastDoneHours ?? currentHours) : undefined, nextDueHours: planFrequencyMode === "hours" ? (plan.nextDueHours ?? currentHours + frequencyHours) : undefined, componentId: selectedComponent?.id,',
+                        'savePreventivePlan({ ...plan, equipmentId, frequencyMode: planFrequencyMode, frequencyDays, frequencyHours: planFrequencyMode === "hours" ? frequencyHours : undefined, currentOperatingHours: planFrequencyMode === "hours" ? currentHours : undefined, lastDoneHours: planFrequencyMode === "hours" ? (plan.lastDoneHours ?? currentHours) : undefined, nextDueHours: planFrequencyMode === "hours" ? (plan.nextDueHours ?? currentHours + frequencyHours) : undefined, componentId: matchedEquipment ? selectedComponent?.id : undefined,',1)
+          # The plan card reports hour-based due status from the entered meter.
+          s = s.replace('const late = item.active && item.nextDueDate < today;',
+                        'const late = item.active && (item.frequencyMode === "hours" ? Number(item.currentOperatingHours ?? 0) >= Number(item.nextDueHours ?? Infinity) : item.nextDueDate < today);',1)
+          s = s.replace('{assetName(item.componentId || item.equipmentId)} · {item.frequencyMode === "hours" ? "tous les " + (item.frequencyHours || 0) + " h de marche (" + assetName(item.equipmentId) + ")" : "tous les " + item.frequencyDays + " jours"}',
+                        '{assetName(item.componentId || item.equipmentId)} · {item.frequencyMode === "hours" ? "tous les " + (item.frequencyHours || 0) + " h de marche (" + assetName(item.equipmentId) + ")" : "tous les " + item.frequencyDays + " jours"}',1)
+          # Replace the equipment picker with a searchable, free-text combobox.
+          old = '<Picker label="Équipement principal *" value={plan.equipmentId} onChange={(equipmentId) => setPlan((current) => ({ ...current, equipmentId, componentId: undefined }))} options={assetOptions} />'
+          new = '<ComboField label="Équipement *" value={planEquipmentText} onChangeText={(value) => { setPlanEquipmentText(value); const match = equipment.find((entry) => entry.name.toLocaleLowerCase("fr") === value.trim().toLocaleLowerCase("fr") || (entry.code && entry.code.toLocaleLowerCase("fr") === value.trim().toLocaleLowerCase("fr")) || (entry.code && (entry.code + " · " + entry.name).toLocaleLowerCase("fr") === value.trim().toLocaleLowerCase("fr"))); setPlan((current) => ({ ...current, equipmentId: match?.id || "manual:" + value, componentId: undefined })); }} options={assetOptions.map((option) => option.label).concat(equipment.map((entry) => entry.name))} placeholder="Saisir ou rechercher un équipement (ex. T903A)" />'
+          if old in s: s = s.replace(old,new,1)
+          elif 'label="Équipement *" value={planEquipmentText}' not in s: raise SystemExit("Preventive equipment picker anchor missing")
+          # Keep component selector tied to the actual selected equipment only.
+          # Display current counter and next due threshold in the hour-based mode.
+          s = s.replace('<Text style={{ color: C.muted, fontSize: 12 }}>Prochaine intervention calculée sur le compteur de l’équipement principal, même pour son moteur, réducteur ou autre sous-ensemble.</Text>',
+                        '<Text style={{ color: C.muted, fontSize: 12 }}>Prochaine intervention déclenchée lorsque le compteur de marche de cet équipement atteint le seuil prévu, y compris pour son moteur, réducteur ou autre sous-ensemble.</Text>',1)
+          # Put the section selector directly below the GMAO title, before the KPI cards.
+          picker = '    <Picker value={section} onChange={(value) => { setSection(value); setFilter("Tous"); }} options={[{ value: "OT", label: "Ordres de travail" }, { value: "Préventif", label: "Préventif" }, { value: "Pièces", label: "Pièces" }, { value: "Arrêts", label: "Arrêts" }, { value: "Fiabilité", label: "Fiabilité" }]} />'
+          if picker not in s:
+              picker = '    <Picker value={section} onChange={(value) => { setSection(value); setFilter("Tous"); }} options={[{ value: "OT", label: "Ordres de travail" }, { value: "Préventif", label: "Préventif" }, { value: "Pièces", label: "Pièces" }, { value: "Fiabilité", label: "Fiabilité" }]} />'
+          if picker in s:
+              s = s.replace(picker + '\n', '',1)
+              page = '  return <Page title="GMAO maintenance"'
+              idx = s.find(page)
+              if idx < 0: raise SystemExit("GMAO Page title anchor missing")
+              end = s.find('>',idx)
+              s = s[:end+1] + '\n' + picker + s[end+1:]
+          p.write_text(s)
+          PY
+
       - name: Check TypeScript
         working-directory: original-src
         run: pnpm check
