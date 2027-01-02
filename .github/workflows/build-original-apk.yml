@@ -371,7 +371,7 @@ jobs:
           new = '<ComboField label="Équipement *" value={planEquipmentText} onChangeText={(value) => { setPlanEquipmentText(value); const match = equipment.find((entry) => entry.name.toLocaleLowerCase("fr") === value.trim().toLocaleLowerCase("fr") || (entry.code && entry.code.toLocaleLowerCase("fr") === value.trim().toLocaleLowerCase("fr")) || (entry.code && (entry.code + " · " + entry.name).toLocaleLowerCase("fr") === value.trim().toLocaleLowerCase("fr"))); setPlan((current) => ({ ...current, equipmentId: match?.id || "manual:" + value, componentId: undefined })); }} options={assetOptions.map((option) => option.label).concat(equipment.map((entry) => entry.name))} placeholder="Saisir ou rechercher un équipement (ex. T903A)" />'
           # Replace whichever selector implementation earlier patches left in place.
           import re
-          selector_pattern = r'<(?:Picker|ComboField)\\b(?=[^>]*value=\\{plan\\.equipmentId\\})[^>]*/>'
+          selector_pattern = r'<(?:DropdownPicker|Picker|ComboField)\b(?=[^>]*value=\{plan\.equipmentId\})[^>]*/>'
           s, count = re.subn(selector_pattern, lambda _: new, s, count=1, flags=re.DOTALL)
           if count == 0 and 'label="Équipement *" value={planEquipmentText}' not in s:
               # Emit nearby selector lines to make any future mismatch diagnosable.
