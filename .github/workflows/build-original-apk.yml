@@ -315,6 +315,27 @@ jobs:
         working-directory: original-src
         run: pnpm install --frozen-lockfile
 
+      - name: Repair preventive maintenance TypeScript bindings
+        working-directory: original-src
+        run: |
+          python3 - <<'PY'
+          from pathlib import Path
+          import re
+          p = Path("app/(tabs)/maintenance.tsx")
+          s = p.read_text()
+          # Include the component collection in the maintenance screen store selector.
+          pattern = r'const \{\s*equipment,\s*workOrders,'
+          s, n = re.subn(pattern, 'const { equipment, equipmentComponents, workOrders,', s, count=1)
+          if n != 1 and "equipmentComponents" not in s.split("export default function",1)[-1].split("return <Page",1)[0]:
+              raise SystemExit("Cannot bind equipmentComponents in MaintenanceScreen")
+          # Preserve the complete numeric state shape when the OT editor resets its fields.
+          s = s.replace(
+              'setNumeric({ hours: String(next.laborHours), down: String(next.downtimeHours), cost: String(next.partsCost), frequency: "30", stock: "0", minimum: "1", unitCost: "0" })',
+              'setNumeric((current) => ({ ...current, hours: String(next.laborHours), down: String(next.downtimeHours), cost: String(next.partsCost), frequency: "30", stock: "0", minimum: "1", unitCost: "0" }))'
+          )
+          p.write_text(s)
+          PY
+
       - name: Check TypeScript
         working-directory: original-src
         run: pnpm check
